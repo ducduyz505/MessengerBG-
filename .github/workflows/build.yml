@@ -35,7 +35,7 @@ jobs:
 
       - name: Build Tweak
         run: |
-          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless MessengerBG_LDFLAGS="-fuse-ld=lld" STRIP=true
+          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless MessengerBG_LDFLAGS="-fuse-ld=lld" STRIP=true LDID=true
 
       - name: Extract Dylib
         run: |

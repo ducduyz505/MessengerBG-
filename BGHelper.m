@@ -3,6 +3,9 @@
 @interface BGHelper ()
 @property (nonatomic, weak) UIView *currentChatContainer;
 @property (nonatomic, weak) UIView *currentInboxContainer;
+@property (nonatomic, strong) UIView *overlayBackdrop;
+@property (nonatomic, weak) UILabel *qualityStatusLabel;
+@property (nonatomic, weak) UILabel *dimStatusLabel;
 @end
 
 @implementation BGHelper
@@ -31,12 +34,32 @@
 
 - (CGFloat)dimAlpha {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    return [defaults objectForKey:@"BG_DimAlpha"] ? [defaults floatForKey:@"BG_DimAlpha"] : 0.40;
+    return [defaults objectForKey:@"BG_DimAlpha"] ? [defaults floatForKey:@"BG_DimAlpha"] : 0.35;
+}
+
+// Mặc định clarity = 1.0 (tức 4K 60FPS - Nét không che, blurAlpha = 0.0)
+- (CGFloat)clarityValue {
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    if ([defaults objectForKey:@"BG_ClarityValue"]) {
+        return [defaults floatForKey:@"BG_ClarityValue"];
+    }
+    if ([defaults objectForKey:@"BG_BlurAlpha"]) {
+        return 1.0 - [defaults floatForKey:@"BG_BlurAlpha"];
+    }
+    return 1.0;
 }
 
 - (CGFloat)blurAlpha {
-    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    return [defaults objectForKey:@"BG_BlurAlpha"] ? [defaults floatForKey:@"BG_BlurAlpha"] : 0.0;
+    return 1.0 - [self clarityValue];
+}
+
+- (NSString *)qualityDescriptionForClarity:(CGFloat)clarity {
+    if (clarity <= 0.05) return @"144p (Mờ tịt)";
+    if (clarity < 0.25)  return @"360p (Mờ nhiều)";
+    if (clarity < 0.50)  return @"480p (Hơi mờ)";
+    if (clarity < 0.75)  return @"720p HD";
+    if (clarity < 0.96)  return @"1080p Full HD";
+    return @"4K 60FPS (Nét căng)";
 }
 
 - (UIWindow *)activeWindow {
@@ -52,7 +75,6 @@
     return nil;
 }
 
-// Hàm dùng chung để dựng lớp ảnh nền + Blur + Dim vào đúng container chỉ định
 - (void)renderBackgroundIntoContainer:(UIView *)container withTag:(NSInteger)baseTag {
     if (!container) return;
 
@@ -101,14 +123,12 @@
     dimView.alpha = [self dimAlpha];
 }
 
-// 1. Gắn ảnh nền vào khung cuộc trò chuyện (Luôn bật khi có ảnh)
 - (void)applyBackgroundToChatView:(UIView *)chatContainer {
     if (!chatContainer) return;
     self.currentChatContainer = chatContainer;
     [self renderBackgroundIntoContainer:chatContainer withTag:998870];
 }
 
-// 2. Gắn ảnh nền vào màn hình chính (Chỉ bật khi công tắc gạt ON)
 - (void)applyBackgroundToInboxView:(UIView *)inboxContainer {
     if (!inboxContainer) return;
     self.currentInboxContainer = inboxContainer;
@@ -119,6 +139,7 @@
         return;
     }
 
+    inboxContainer.backgroundColor = [UIColor clearColor];
     [self renderBackgroundIntoContainer:inboxContainer withTag:998880];
 }
 
@@ -133,86 +154,162 @@
 
 - (void)showSettingsMenu {
     UIWindow *window = [self activeWindow];
+    if (!window) return;
+
+    [self.overlayBackdrop removeFromSuperview];
+
+    UIView *backdrop = [[UIView alloc] initWithFrame:window.bounds];
+    backdrop.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.45];
+    backdrop.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    self.overlayBackdrop = backdrop;
+
+    UITapGestureRecognizer *tapDismiss = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(closeSettingsMenu)];
+    tapDismiss.cancelsTouchesInView = NO;
+    [backdrop addGestureRecognizer:tapDismiss];
+
+    CGFloat cardW = 315.0;
+    CGFloat cardH = 400.0;
+    UIView *card = [[UIView alloc] initWithFrame:CGRectMake((window.bounds.size.width - cardW) / 2.0,
+                                                            (window.bounds.size.height - cardH) / 2.0,
+                                                            cardW, cardH)];
+    card.backgroundColor = [UIColor secondarySystemBackgroundColor];
+    card.layer.cornerRadius = 22.0;
+    card.layer.masksToBounds = YES;
+    card.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin |
+                            UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleBottomMargin;
+
+    UIVisualEffectView *cardBlur = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterial]];
+    cardBlur.frame = card.bounds;
+    [card addSubview:cardBlur];
+
+    // Tiêu đề căn giữa chuẩn
+    UILabel *titleLabel = [[UILabel alloc] initWithFrame:CGRectMake(16, 20, cardW - 32, 24)];
+    titleLabel.text = @"MessengerBG v1.6";
+    titleLabel.textAlignment = NSTextAlignmentCenter;
+    titleLabel.font = [UIFont systemFontOfSize:19 weight:UIFontWeightBold];
+    titleLabel.textColor = [UIColor labelColor];
+    [card addSubview:titleLabel];
+
+    // Phụ đề căn giữa chuẩn
+    UILabel *subLabel = [[UILabel alloc] initWithFrame:CGRectMake(16, 46, cardW - 32, 18)];
+    subLabel.text = @"Developed by Đức Duy (QiCutee)";
+    subLabel.textAlignment = NSTextAlignmentCenter;
+    subLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightRegular];
+    subLabel.textColor = [UIColor secondaryLabelColor];
+    [card addSubview:subLabel];
+
+    // Dòng 1: Công tắc hiện ở màn hình chính
+    UILabel *inboxLabel = [[UILabel alloc] initWithFrame:CGRectMake(20, 84, 200, 30)];
+    inboxLabel.text = @"Hiện ở màn hình chính:";
+    inboxLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
+    [card addSubview:inboxLabel];
+
+    UISwitch *inboxSwitch = [[UISwitch alloc] initWithFrame:CGRectMake(cardW - 71, 83, 51, 31)];
+    inboxSwitch.on = [self showOnInboxEnabled];
+    [inboxSwitch addTarget:self action:@selector(inboxSwitchChanged:) forControlEvents:UIControlEventValueChanged];
+    [card addSubview:inboxSwitch];
+
+    // Dòng 2: Thanh trượt Độ nét ảnh (144p -> 4K 60FPS)
+    UILabel *qualityTitleLabel = [[UILabel alloc] initWithFrame:CGRectMake(20, 128, 105, 20)];
+    qualityTitleLabel.text = @"Độ nét nền:";
+    qualityTitleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
+    [card addSubview:qualityTitleLabel];
+
+    UILabel *qualityValueLabel = [[UILabel alloc] initWithFrame:CGRectMake(125, 128, cardW - 145, 20)];
+    qualityValueLabel.text = [self qualityDescriptionForClarity:[self clarityValue]];
+    qualityValueLabel.textAlignment = NSTextAlignmentRight;
+    qualityValueLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightBold];
+    qualityValueLabel.textColor = [UIColor systemBlueColor];
+    self.qualityStatusLabel = qualityValueLabel;
+    [card addSubview:qualityValueLabel];
+
+    UISlider *claritySlider = [[UISlider alloc] initWithFrame:CGRectMake(20, 152, cardW - 40, 28)];
+    claritySlider.minimumValue = 0.0; // Trái: 144p (Mờ tịt)
+    claritySlider.maximumValue = 1.0; // Phải: 4K 60FPS (Nét căng)
+    claritySlider.value = [self clarityValue];
+    [claritySlider addTarget:self action:@selector(claritySliderChanged:) forControlEvents:UIControlEventValueChanged];
+    [card addSubview:claritySlider];
+
+    // Dòng 3: Thanh trượt độ tối
+    UILabel *dimLabel = [[UILabel alloc] initWithFrame:CGRectMake(20, 194, 150, 20)];
+    dimLabel.text = @"Độ tối nền (Dim):";
+    dimLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
+    [card addSubview:dimLabel];
+
+    UILabel *dimValLabel = [[UILabel alloc] initWithFrame:CGRectMake(170, 194, cardW - 190, 20)];
+    dimValLabel.text = [NSString stringWithFormat:@"%d%%", (int)round([self dimAlpha] * 100)];
+    dimValLabel.textAlignment = NSTextAlignmentRight;
+    dimValLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+    dimValLabel.textColor = [UIColor secondaryLabelColor];
+    self.dimStatusLabel = dimValLabel;
+    [card addSubview:dimValLabel];
+
+    UISlider *dimSlider = [[UISlider alloc] initWithFrame:CGRectMake(20, 218, cardW - 40, 28)];
+    dimSlider.minimumValue = 0.0;
+    dimSlider.maximumValue = 0.85;
+    dimSlider.value = [self dimAlpha];
+    [dimSlider addTarget:self action:@selector(dimSliderChanged:) forControlEvents:UIControlEventValueChanged];
+    [card addSubview:dimSlider];
+
+    // Nút 1: Chọn ảnh
+    UIButton *pickBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    pickBtn.frame = CGRectMake(20, 266, cardW - 40, 38);
+    pickBtn.backgroundColor = [UIColor systemBlueColor];
+    pickBtn.layer.cornerRadius = 11;
+    [pickBtn setTitle:@"Chọn ảnh từ Thư viện" forState:UIControlStateNormal];
+    [pickBtn setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    pickBtn.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    [pickBtn addTarget:self action:@selector(pickPhotoTapped) forControlEvents:UIControlEventTouchUpInside];
+    [card addSubview:pickBtn];
+
+    // Nút 2: Xóa hình nền
+    UIButton *delBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    delBtn.frame = CGRectMake(20, 312, cardW - 40, 36);
+    delBtn.backgroundColor = [UIColor colorWithWhite:0.5 alpha:0.18];
+    delBtn.layer.cornerRadius = 11;
+    [delBtn setTitle:@"Xóa hình nền" forState:UIControlStateNormal];
+    [delBtn setTitleColor:[UIColor systemRedColor] forState:UIControlStateNormal];
+    delBtn.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+    [delBtn addTarget:self action:@selector(deletePhotoTapped) forControlEvents:UIControlEventTouchUpInside];
+    [card addSubview:delBtn];
+
+    // Nút 3: Xong
+    UIButton *doneBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    doneBtn.frame = CGRectMake(20, 355, cardW - 40, 32);
+    [doneBtn setTitle:@"Xong" forState:UIControlStateNormal];
+    doneBtn.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightBold];
+    [doneBtn addTarget:self action:@selector(closeSettingsMenu) forControlEvents:UIControlEventTouchUpInside];
+    [card addSubview:doneBtn];
+
+    [backdrop addSubview:card];
+    [window addSubview:backdrop];
+}
+
+- (void)closeSettingsMenu {
+    [self.overlayBackdrop removeFromSuperview];
+    self.overlayBackdrop = nil;
+}
+
+- (void)pickPhotoTapped {
+    [self closeSettingsMenu];
+    UIWindow *window = [self activeWindow];
     UIViewController *rootVC = window.rootViewController;
     while (rootVC.presentedViewController) {
         rootVC = rootVC.presentedViewController;
     }
 
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@""
-                                                                   message:@"\n\n\n\n\n\n\n\n"
-                                                            preferredStyle:UIAlertControllerStyleAlert];
+    PHPickerConfiguration *config = [[PHPickerConfiguration alloc] init];
+    config.selectionLimit = 1;
+    config.filter = [PHPickerFilter imagesFilter];
+    PHPickerViewController *picker = [[PHPickerViewController alloc] initWithConfiguration:config];
+    picker.delegate = self;
+    [rootVC presentViewController:picker animated:YES completion:nil];
+}
 
-    NSMutableParagraphStyle *centerStyle = [[NSMutableParagraphStyle alloc] init];
-    centerStyle.alignment = NSTextAlignmentCenter;
-
-    NSAttributedString *attrTitle = [[NSAttributedString alloc] initWithString:@"MessengerBG v1.4"
-                                                                    attributes:@{
-        NSFontAttributeName: [UIFont systemFontOfSize:18 weight:UIFontWeightBold],
-        NSParagraphStyleAttributeName: centerStyle
-    }];
-    [alert setValue:attrTitle forKey:@"attributedTitle"];
-
-    NSAttributedString *attrMessage = [[NSAttributedString alloc] initWithString:@"Developed by Đức Duy (QiCutee)\n\n\n\n\n\n\n"
-                                                                      attributes:@{
-        NSFontAttributeName: [UIFont systemFontOfSize:13 weight:UIFontWeightRegular],
-        NSForegroundColorAttributeName: [UIColor secondaryLabelColor],
-        NSParagraphStyleAttributeName: centerStyle
-    }];
-    [alert setValue:attrMessage forKey:@"attributedMessage"];
-
-    // Công tắc gạt hiện ở màn hình danh sách Đoạn chat
-    UILabel *inboxLabel = [[UILabel alloc] initWithFrame:CGRectMake(20, 82, 175, 28)];
-    inboxLabel.text = @"Hiện ở màn hình chính:";
-    inboxLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
-    [alert.view addSubview:inboxLabel];
-
-    UISwitch *inboxSwitch = [[UISwitch alloc] initWithFrame:CGRectMake(200, 80, 51, 31)];
-    inboxSwitch.on = [self showOnInboxEnabled];
-    [inboxSwitch addTarget:self action:@selector(inboxSwitchChanged:) forControlEvents:UIControlEventValueChanged];
-    [alert.view addSubview:inboxSwitch];
-
-    // Thanh trượt độ tối
-    UILabel *dimLabel = [[UILabel alloc] initWithFrame:CGRectMake(20, 120, 230, 18)];
-    dimLabel.text = @"Độ tối nền (Dim):";
-    dimLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
-    [alert.view addSubview:dimLabel];
-
-    UISlider *dimSlider = [[UISlider alloc] initWithFrame:CGRectMake(20, 140, 230, 25)];
-    dimSlider.minimumValue = 0.0;
-    dimSlider.maximumValue = 0.85;
-    dimSlider.value = [self dimAlpha];
-    [dimSlider addTarget:self action:@selector(dimSliderChanged:) forControlEvents:UIControlEventValueChanged];
-    [alert.view addSubview:dimSlider];
-
-    // Thanh trượt độ mờ
-    UILabel *blurLabel = [[UILabel alloc] initWithFrame:CGRectMake(20, 172, 230, 18)];
-    blurLabel.text = @"Độ mờ kính (Blur):";
-    blurLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
-    [alert.view addSubview:blurLabel];
-
-    UISlider *blurSlider = [[UISlider alloc] initWithFrame:CGRectMake(20, 192, 230, 25)];
-    blurSlider.minimumValue = 0.0;
-    blurSlider.maximumValue = 1.0;
-    blurSlider.value = [self blurAlpha];
-    [blurSlider addTarget:self action:@selector(blurSliderChanged:) forControlEvents:UIControlEventValueChanged];
-    [alert.view addSubview:blurSlider];
-
-    [alert addAction:[UIAlertAction actionWithTitle:@"Chọn ảnh từ Thư viện" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
-        PHPickerConfiguration *config = [[PHPickerConfiguration alloc] init];
-        config.selectionLimit = 1;
-        config.filter = [PHPickerFilter imagesFilter];
-        PHPickerViewController *picker = [[PHPickerViewController alloc] initWithConfiguration:config];
-        picker.delegate = self;
-        [rootVC presentViewController:picker animated:YES completion:nil];
-    }]];
-
-    [alert addAction:[UIAlertAction actionWithTitle:@"Xóa hình nền" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
-        [[NSFileManager defaultManager] removeItemAtPath:[self savedImagePath] error:nil];
-        [self refreshAllBackgrounds];
-    }]];
-
-    [alert addAction:[UIAlertAction actionWithTitle:@"Xong" style:UIAlertActionStyleCancel handler:nil]];
-    [rootVC presentViewController:alert animated:YES completion:nil];
+- (void)deletePhotoTapped {
+    [[NSFileManager defaultManager] removeItemAtPath:[self savedImagePath] error:nil];
+    [self refreshAllBackgrounds];
+    [self closeSettingsMenu];
 }
 
 - (void)inboxSwitchChanged:(UISwitch *)sender {
@@ -220,13 +317,15 @@
     [self refreshAllBackgrounds];
 }
 
-- (void)dimSliderChanged:(UISlider *)sender {
-    [[NSUserDefaults standardUserDefaults] setFloat:sender.value forKey:@"BG_DimAlpha"];
+- (void)claritySliderChanged:(UISlider *)sender {
+    [[NSUserDefaults standardUserDefaults] setFloat:sender.value forKey:@"BG_ClarityValue"];
+    self.qualityStatusLabel.text = [self qualityDescriptionForClarity:sender.value];
     [self refreshAllBackgrounds];
 }
 
-- (void)blurSliderChanged:(UISlider *)sender {
-    [[NSUserDefaults standardUserDefaults] setFloat:sender.value forKey:@"BG_BlurAlpha"];
+- (void)dimSliderChanged:(UISlider *)sender {
+    [[NSUserDefaults standardUserDefaults] setFloat:sender.value forKey:@"BG_DimAlpha"];
+    self.dimStatusLabel.text = [NSString stringWithFormat:@"%d%%", (int)round(sender.value * 100)];
     [self refreshAllBackgrounds];
 }
 

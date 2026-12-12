@@ -14,18 +14,19 @@ static BOOL isMessengerSettingsTable(UITableView *tableView) {
     return NO;
 }
 
-// 1. Vùng hiển thị tin nhắn trong cuộc trò chuyện
-static BOOL isChatMessageCollectionView(UICollectionView *collectionView) {
-    if (collectionView.bounds.size.width < 280 || collectionView.bounds.size.height < 300) {
+// 1. Vùng tin nhắn bên trong cuộc trò chuyện
+static BOOL isChatScrollView(UIScrollView *scrollView) {
+    if (scrollView.bounds.size.width < 280 || scrollView.bounds.size.height < 300) {
         return NO;
     }
 
-    UIResponder *responder = collectionView;
+    UIResponder *responder = scrollView;
     while (responder) {
         if ([responder isKindOfClass:[UIViewController class]]) {
             UIViewController *vc = (UIViewController *)responder;
             NSString *vcName = NSStringFromClass([vc class]);
             if ([vcName containsString:@"Inbox"] ||
+                [vcName containsString:@"ThreadList"] ||
                 [vcName containsString:@"People"] ||
                 [vcName containsString:@"Montage"] ||
                 [vcName containsString:@"Story"] ||
@@ -45,25 +46,27 @@ static BOOL isChatMessageCollectionView(UICollectionView *collectionView) {
     return NO;
 }
 
-// 2. Vùng danh sách Đoạn chat ở màn hình chính
-static BOOL isInboxCollectionView(UICollectionView *collectionView) {
-    if (collectionView.bounds.size.width < 280 || collectionView.bounds.size.height < 350) {
+// 2. Vùng danh sách Đoạn chat ở màn hình chính (bắt cả UITableView và UICollectionView)
+static BOOL isInboxScrollView(UIScrollView *scrollView) {
+    if (scrollView.bounds.size.width < 280 || scrollView.bounds.size.height < 350) {
         return NO;
     }
 
-    UIResponder *responder = collectionView;
+    UIResponder *responder = scrollView;
     while (responder) {
         if ([responder isKindOfClass:[UIViewController class]]) {
             UIViewController *vc = (UIViewController *)responder;
             NSString *vcName = NSStringFromClass([vc class]);
+            if ([vcName containsString:@"Settings"] || [vcName containsString:@"MeTab"] || [vcName containsString:@"Profile"]) {
+                return NO;
+            }
             if ([vcName containsString:@"Inbox"] ||
                 [vcName containsString:@"ThreadList"] ||
                 [vcName containsString:@"MainTab"]) {
                 return YES;
             }
-            // Nếu là màn hình gốc đầu tiên của NavigationController (không phải màn hình chat con)
-            if (vc.navigationController && vc.navigationController.viewControllers.firstObject == vc &&
-                ![vcName containsString:@"Settings"] && ![vcName containsString:@"MeTab"]) {
+            // Màn hình gốc trong TabBar (tab Đoạn chat ngoài cùng)
+            if (vc.tabBarController && (!vc.navigationController || vc.navigationController.viewControllers.firstObject == vc)) {
                 return YES;
             }
         }
@@ -94,6 +97,37 @@ static BOOL isInboxCollectionView(UICollectionView *collectionView) {
         [bgButton addTarget:[BGHelper sharedInstance] action:@selector(showSettingsMenu) forControlEvents:UIControlEventTouchUpInside];
         [headerContainer addSubview:bgButton];
         self.tableHeaderView = headerContainer;
+        return;
+    }
+
+    if (isInboxScrollView(self)) {
+        if ([[BGHelper sharedInstance] hasCustomBackground] && [[BGHelper sharedInstance] showOnInboxEnabled]) {
+            self.backgroundColor = [UIColor clearColor];
+            self.backgroundView = nil;
+            UIView *targetContainer = self.superview ? self.superview : self;
+            targetContainer.backgroundColor = [UIColor clearColor];
+            if (targetContainer.superview) targetContainer.superview.backgroundColor = [UIColor clearColor];
+            [[BGHelper sharedInstance] applyBackgroundToInboxView:targetContainer];
+        } else {
+            [[self.superview viewWithTag:998880] removeFromSuperview];
+            [[self viewWithTag:998880] removeFromSuperview];
+        }
+    }
+}
+%end
+
+%hook UITableViewCell
+- (void)layoutSubviews {
+    %orig;
+    if ([[BGHelper sharedInstance] hasCustomBackground] && [[BGHelper sharedInstance] showOnInboxEnabled]) {
+        UIView *parent = self.superview;
+        while (parent && ![parent isKindOfClass:[UITableView class]]) {
+            parent = parent.superview;
+        }
+        if ([parent isKindOfClass:[UITableView class]] && isInboxScrollView((UITableView *)parent)) {
+            self.backgroundColor = [UIColor clearColor];
+            self.contentView.backgroundColor = [UIColor clearColor];
+        }
     }
 }
 %end
@@ -101,8 +135,7 @@ static BOOL isInboxCollectionView(UICollectionView *collectionView) {
 %hook UICollectionView
 - (void)layoutSubviews {
     %orig;
-    // Xử lý khung chat bên trong
-    if (isChatMessageCollectionView(self)) {
+    if (isChatScrollView(self)) {
         if ([[BGHelper sharedInstance] hasCustomBackground]) {
             self.backgroundColor = [UIColor clearColor];
             self.backgroundView = nil;
@@ -114,17 +147,17 @@ static BOOL isInboxCollectionView(UICollectionView *collectionView) {
             [[self.superview viewWithTag:998870] removeFromSuperview];
         }
     }
-    // Xử lý màn hình chính (Đoạn chat) khi công tắc gạt ON
-    else if (isInboxCollectionView(self)) {
+    else if (isInboxScrollView(self)) {
         if ([[BGHelper sharedInstance] hasCustomBackground] && [[BGHelper sharedInstance] showOnInboxEnabled]) {
             self.backgroundColor = [UIColor clearColor];
             self.backgroundView = nil;
-            if (self.superview) {
-                self.superview.backgroundColor = [UIColor clearColor];
-                [[BGHelper sharedInstance] applyBackgroundToInboxView:self.superview];
-            }
+            UIView *targetContainer = self.superview ? self.superview : self;
+            targetContainer.backgroundColor = [UIColor clearColor];
+            if (targetContainer.superview) targetContainer.superview.backgroundColor = [UIColor clearColor];
+            [[BGHelper sharedInstance] applyBackgroundToInboxView:targetContainer];
         } else {
             [[self.superview viewWithTag:998880] removeFromSuperview];
+            [[self viewWithTag:998880] removeFromSuperview];
         }
     }
 }
@@ -135,7 +168,7 @@ static BOOL isInboxCollectionView(UICollectionView *collectionView) {
     %orig;
     if ([[BGHelper sharedInstance] hasCustomBackground] && [self.superview isKindOfClass:[UICollectionView class]]) {
         UICollectionView *cv = (UICollectionView *)self.superview;
-        if (isChatMessageCollectionView(cv) || (isInboxCollectionView(cv) && [[BGHelper sharedInstance] showOnInboxEnabled])) {
+        if (isChatScrollView(cv) || (isInboxScrollView(cv) && [[BGHelper sharedInstance] showOnInboxEnabled])) {
             self.backgroundColor = [UIColor clearColor];
             self.contentView.backgroundColor = [UIColor clearColor];
         }

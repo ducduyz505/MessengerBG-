@@ -91,17 +91,17 @@
     if (!color || color == [UIColor clearColor]) return NO;
     CGFloat r = 0, g = 0, b = 0, a = 0;
     if ([color getRed:&r green:&g blue:&b alpha:&a]) {
-        if (a < 0.85) return NO;
-        BOOL isMessengerBlue = (r < 0.25 && g > 0.30 && g < 0.75 && b > 0.75);
-        BOOL isNearGray = (fabs(r - g) < 0.05 && fabs(g - b) < 0.05);
-        BOOL isDarkGray = isNearGray && (r <= 0.32);
-        BOOL isLightGray = isNearGray && (r >= 0.82 && r <= 0.96);
+        if (a < 0.80) return NO;
+        BOOL isMessengerBlue = (r < 0.35 && g > 0.25 && g < 0.85 && b > 0.65);
+        BOOL isNearGray = (fabs(r - g) < 0.06 && fabs(g - b) < 0.06);
+        BOOL isDarkGray = isNearGray && (r <= 0.35);
+        BOOL isLightGray = isNearGray && (r >= 0.80 && r <= 0.98);
         return (isMessengerBlue || isDarkGray || isLightGray);
     }
     CGFloat w = 0;
     if ([color getWhite:&w alpha:&a]) {
-        if (a < 0.85) return NO;
-        return (w <= 0.32 || (w >= 0.82 && w <= 0.96));
+        if (a < 0.80) return NO;
+        return (w <= 0.35 || (w >= 0.80 && w <= 0.98));
     }
     return NO;
 }

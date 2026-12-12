@@ -4,6 +4,7 @@
 @interface BGHelper : NSObject <PHPickerViewControllerDelegate>
 
 + (instancetype)sharedInstance;
+- (void)showStartupToast;
 - (void)showSettingsMenu;
 - (void)applyBackgroundToChatView:(UIView *)chatContainer;
 - (void)applyBackgroundToInboxView:(UIView *)inboxContainer;

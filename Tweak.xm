@@ -14,7 +14,6 @@ static BOOL isMessengerSettingsTable(UITableView *tableView) {
     return NO;
 }
 
-// 1. Vùng tin nhắn bên trong cuộc trò chuyện
 static BOOL isChatScrollView(UIScrollView *scrollView) {
     if (scrollView.bounds.size.width < 280 || scrollView.bounds.size.height < 300) {
         return NO;
@@ -46,7 +45,6 @@ static BOOL isChatScrollView(UIScrollView *scrollView) {
     return NO;
 }
 
-// 2. Vùng danh sách Đoạn chat ở màn hình chính (bắt cả UITableView và UICollectionView)
 static BOOL isInboxScrollView(UIScrollView *scrollView) {
     if (scrollView.bounds.size.width < 280 || scrollView.bounds.size.height < 350) {
         return NO;
@@ -65,7 +63,6 @@ static BOOL isInboxScrollView(UIScrollView *scrollView) {
                 [vcName containsString:@"MainTab"]) {
                 return YES;
             }
-            // Màn hình gốc trong TabBar (tab Đoạn chat ngoài cùng)
             if (vc.tabBarController && (!vc.navigationController || vc.navigationController.viewControllers.firstObject == vc)) {
                 return YES;
             }
@@ -74,6 +71,13 @@ static BOOL isInboxScrollView(UIScrollView *scrollView) {
     }
     return NO;
 }
+
+%hook UIWindow
+- (void)makeKeyAndVisible {
+    %orig;
+    [[BGHelper sharedInstance] showStartupToast];
+}
+%end
 
 %hook UITableView
 - (void)layoutSubviews {

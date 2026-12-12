@@ -16,7 +16,7 @@ jobs:
       - name: Install Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y fakeroot git perl clang lld libc6-dev curl xz-utils unzip
+          sudo apt-get install -y fakeroot git perl clang lld llvm libc6-dev curl xz-utils unzip
 
       - name: Setup Theos & SDK
         run: |
@@ -35,7 +35,7 @@ jobs:
 
       - name: Build Tweak
         run: |
-          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless MessengerBG_LDFLAGS="-fuse-ld=lld"
+          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless MessengerBG_LDFLAGS="-fuse-ld=lld" STRIP=true
 
       - name: Extract Dylib
         run: |

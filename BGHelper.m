@@ -1,5 +1,10 @@
 #import "BGHelper.h"
 
+@interface BGHelper ()
+@property (nonatomic, weak) UIView *currentChatContainer;
+@property (nonatomic, weak) UIView *currentInboxContainer;
+@end
+
 @implementation BGHelper
 
 + (instancetype)sharedInstance {
@@ -20,9 +25,13 @@
     return [[NSFileManager defaultManager] fileExistsAtPath:[self savedImagePath]];
 }
 
+- (BOOL)showOnInboxEnabled {
+    return [[NSUserDefaults standardUserDefaults] boolForKey:@"BG_ShowOnInbox"];
+}
+
 - (CGFloat)dimAlpha {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    return [defaults objectForKey:@"BG_DimAlpha"] ? [defaults floatForKey:@"BG_DimAlpha"] : 0.35;
+    return [defaults objectForKey:@"BG_DimAlpha"] ? [defaults floatForKey:@"BG_DimAlpha"] : 0.40;
 }
 
 - (CGFloat)blurAlpha {
@@ -43,54 +52,11 @@
     return nil;
 }
 
-- (BOOL)isOpaqueSystemOrBWColor:(UIColor *)color {
-    if (!color || color == [UIColor clearColor]) return NO;
-    
-    CGColorRef cgColor = color.CGColor;
-    CGFloat alpha = CGColorGetAlpha(cgColor);
-    if (alpha < 0.85) return NO;
+// Hàm dùng chung để dựng lớp ảnh nền + Blur + Dim vào đúng container chỉ định
+- (void)renderBackgroundIntoContainer:(UIView *)container withTag:(NSInteger)baseTag {
+    if (!container) return;
 
-    CGFloat r = 0, g = 0, b = 0, a = 0;
-    if ([color getRed:&r green:&g blue:&b alpha:&a]) {
-        BOOL isWhite = (r > 0.88 && g > 0.88 && b > 0.88);
-        BOOL isBlack = (r < 0.16 && g < 0.16 && b < 0.16);
-        return (isWhite || isBlack);
-    }
-
-    CGFloat w = 0;
-    if ([color getWhite:&w alpha:&a]) {
-        return (w > 0.88 || w < 0.16);
-    }
-
-    return NO;
-}
-
-- (void)makeViewsTransparent:(UIView *)view depth:(int)depth {
-    if (!view || depth > 25) return;
-    if (view.tag == 998877 || view.tag == 998878 || view.tag == 998879) return;
-
-    if (![view isKindOfClass:[UIButton class]] &&
-        ![view isKindOfClass:[UIImageView class]] &&
-        ![view isKindOfClass:[UITextField class]] &&
-        ![view isKindOfClass:[UITextView class]] &&
-        ![view isKindOfClass:[UISwitch class]] &&
-        ![view isKindOfClass:[UISlider class]]) {
-        
-        if ([self isOpaqueSystemOrBWColor:view.backgroundColor]) {
-            view.backgroundColor = [UIColor clearColor];
-        }
-    }
-
-    for (UIView *sub in view.subviews) {
-        [self makeViewsTransparent:sub depth:depth + 1];
-    }
-}
-
-- (void)applyBackgroundToWindow:(UIWindow *)window {
-    if (!window) window = [self activeWindow];
-    if (!window) return;
-
-    UIImageView *bgView = (UIImageView *)[window viewWithTag:998877];
+    UIImageView *bgView = (UIImageView *)[container viewWithTag:baseTag];
     NSString *path = [self savedImagePath];
 
     if (![[NSFileManager defaultManager] fileExistsAtPath:path]) {
@@ -102,40 +68,67 @@
     if (!img) return;
 
     if (!bgView) {
-        bgView = [[UIImageView alloc] initWithFrame:window.bounds];
-        bgView.tag = 998877;
+        bgView = [[UIImageView alloc] initWithFrame:container.bounds];
+        bgView.tag = baseTag;
         bgView.contentMode = UIViewContentModeScaleAspectFill;
         bgView.clipsToBounds = YES;
         bgView.userInteractionEnabled = NO;
         bgView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
 
         UIVisualEffectView *blurView = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial]];
-        blurView.tag = 998878;
+        blurView.tag = baseTag + 1;
         blurView.frame = bgView.bounds;
         blurView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         [bgView addSubview:blurView];
 
         UIView *dimView = [[UIView alloc] initWithFrame:bgView.bounds];
-        dimView.tag = 998879;
+        dimView.tag = baseTag + 2;
         dimView.backgroundColor = [UIColor blackColor];
         dimView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         [bgView addSubview:dimView];
 
-        [window insertSubview:bgView atIndex:0];
+        [container insertSubview:bgView atIndex:0];
     } else {
-        [window sendSubviewToBack:bgView];
+        [container sendSubviewToBack:bgView];
     }
 
-    bgView.frame = window.bounds;
+    bgView.frame = container.bounds;
     bgView.image = img;
 
-    UIVisualEffectView *blurView = (UIVisualEffectView *)[bgView viewWithTag:998878];
-    UIView *dimView = [bgView viewWithTag:998879];
+    UIVisualEffectView *blurView = (UIVisualEffectView *)[bgView viewWithTag:baseTag + 1];
+    UIView *dimView = [bgView viewWithTag:baseTag + 2];
     blurView.alpha = [self blurAlpha];
     dimView.alpha = [self dimAlpha];
+}
 
-    window.backgroundColor = [UIColor clearColor];
-    [self makeViewsTransparent:window depth:0];
+// 1. Gắn ảnh nền vào khung cuộc trò chuyện (Luôn bật khi có ảnh)
+- (void)applyBackgroundToChatView:(UIView *)chatContainer {
+    if (!chatContainer) return;
+    self.currentChatContainer = chatContainer;
+    [self renderBackgroundIntoContainer:chatContainer withTag:998870];
+}
+
+// 2. Gắn ảnh nền vào màn hình chính (Chỉ bật khi công tắc gạt ON)
+- (void)applyBackgroundToInboxView:(UIView *)inboxContainer {
+    if (!inboxContainer) return;
+    self.currentInboxContainer = inboxContainer;
+
+    if (![self showOnInboxEnabled] || ![self hasCustomBackground]) {
+        UIView *oldBg = [inboxContainer viewWithTag:998880];
+        [oldBg removeFromSuperview];
+        return;
+    }
+
+    [self renderBackgroundIntoContainer:inboxContainer withTag:998880];
+}
+
+- (void)refreshAllBackgrounds {
+    if (self.currentChatContainer) {
+        [self applyBackgroundToChatView:self.currentChatContainer];
+    }
+    if (self.currentInboxContainer) {
+        [self applyBackgroundToInboxView:self.currentInboxContainer];
+    }
 }
 
 - (void)showSettingsMenu {
@@ -146,20 +139,20 @@
     }
 
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@""
-                                                                   message:@"\n\n\n\n\n\n"
+                                                                   message:@"\n\n\n\n\n\n\n\n"
                                                             preferredStyle:UIAlertControllerStyleAlert];
 
     NSMutableParagraphStyle *centerStyle = [[NSMutableParagraphStyle alloc] init];
     centerStyle.alignment = NSTextAlignmentCenter;
 
-    NSAttributedString *attrTitle = [[NSAttributedString alloc] initWithString:@"MessengerBG v1.1"
+    NSAttributedString *attrTitle = [[NSAttributedString alloc] initWithString:@"MessengerBG v1.4"
                                                                     attributes:@{
         NSFontAttributeName: [UIFont systemFontOfSize:18 weight:UIFontWeightBold],
         NSParagraphStyleAttributeName: centerStyle
     }];
     [alert setValue:attrTitle forKey:@"attributedTitle"];
 
-    NSAttributedString *attrMessage = [[NSAttributedString alloc] initWithString:@"Developed by Đức Duy (QiCutee)\n\n\n\n\n"
+    NSAttributedString *attrMessage = [[NSAttributedString alloc] initWithString:@"Developed by Đức Duy (QiCutee)\n\n\n\n\n\n\n"
                                                                       attributes:@{
         NSFontAttributeName: [UIFont systemFontOfSize:13 weight:UIFontWeightRegular],
         NSForegroundColorAttributeName: [UIColor secondaryLabelColor],
@@ -167,24 +160,37 @@
     }];
     [alert setValue:attrMessage forKey:@"attributedMessage"];
 
-    UILabel *dimLabel = [[UILabel alloc] initWithFrame:CGRectMake(20, 82, 230, 18)];
+    // Công tắc gạt hiện ở màn hình danh sách Đoạn chat
+    UILabel *inboxLabel = [[UILabel alloc] initWithFrame:CGRectMake(20, 82, 175, 28)];
+    inboxLabel.text = @"Hiện ở màn hình chính:";
+    inboxLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
+    [alert.view addSubview:inboxLabel];
+
+    UISwitch *inboxSwitch = [[UISwitch alloc] initWithFrame:CGRectMake(200, 80, 51, 31)];
+    inboxSwitch.on = [self showOnInboxEnabled];
+    [inboxSwitch addTarget:self action:@selector(inboxSwitchChanged:) forControlEvents:UIControlEventValueChanged];
+    [alert.view addSubview:inboxSwitch];
+
+    // Thanh trượt độ tối
+    UILabel *dimLabel = [[UILabel alloc] initWithFrame:CGRectMake(20, 120, 230, 18)];
     dimLabel.text = @"Độ tối nền (Dim):";
     dimLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
     [alert.view addSubview:dimLabel];
 
-    UISlider *dimSlider = [[UISlider alloc] initWithFrame:CGRectMake(20, 102, 230, 25)];
+    UISlider *dimSlider = [[UISlider alloc] initWithFrame:CGRectMake(20, 140, 230, 25)];
     dimSlider.minimumValue = 0.0;
     dimSlider.maximumValue = 0.85;
     dimSlider.value = [self dimAlpha];
     [dimSlider addTarget:self action:@selector(dimSliderChanged:) forControlEvents:UIControlEventValueChanged];
     [alert.view addSubview:dimSlider];
 
-    UILabel *blurLabel = [[UILabel alloc] initWithFrame:CGRectMake(20, 134, 230, 18)];
+    // Thanh trượt độ mờ
+    UILabel *blurLabel = [[UILabel alloc] initWithFrame:CGRectMake(20, 172, 230, 18)];
     blurLabel.text = @"Độ mờ kính (Blur):";
     blurLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
     [alert.view addSubview:blurLabel];
 
-    UISlider *blurSlider = [[UISlider alloc] initWithFrame:CGRectMake(20, 154, 230, 25)];
+    UISlider *blurSlider = [[UISlider alloc] initWithFrame:CGRectMake(20, 192, 230, 25)];
     blurSlider.minimumValue = 0.0;
     blurSlider.maximumValue = 1.0;
     blurSlider.value = [self blurAlpha];
@@ -202,21 +208,26 @@
 
     [alert addAction:[UIAlertAction actionWithTitle:@"Xóa hình nền" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
         [[NSFileManager defaultManager] removeItemAtPath:[self savedImagePath] error:nil];
-        [self applyBackgroundToWindow:window];
+        [self refreshAllBackgrounds];
     }]];
 
     [alert addAction:[UIAlertAction actionWithTitle:@"Xong" style:UIAlertActionStyleCancel handler:nil]];
     [rootVC presentViewController:alert animated:YES completion:nil];
 }
 
+- (void)inboxSwitchChanged:(UISwitch *)sender {
+    [[NSUserDefaults standardUserDefaults] setBool:sender.isOn forKey:@"BG_ShowOnInbox"];
+    [self refreshAllBackgrounds];
+}
+
 - (void)dimSliderChanged:(UISlider *)sender {
     [[NSUserDefaults standardUserDefaults] setFloat:sender.value forKey:@"BG_DimAlpha"];
-    [self applyBackgroundToWindow:[self activeWindow]];
+    [self refreshAllBackgrounds];
 }
 
 - (void)blurSliderChanged:(UISlider *)sender {
     [[NSUserDefaults standardUserDefaults] setFloat:sender.value forKey:@"BG_BlurAlpha"];
-    [self applyBackgroundToWindow:[self activeWindow]];
+    [self refreshAllBackgrounds];
 }
 
 - (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results {
@@ -231,7 +242,7 @@
                 NSData *data = UIImageJPEGRepresentation(selectedImage, 0.85);
                 [data writeToFile:[self savedImagePath] atomically:YES];
                 dispatch_async(dispatch_get_main_queue(), ^{
-                    [self applyBackgroundToWindow:[self activeWindow]];
+                    [self refreshAllBackgrounds];
                 });
             }
         }];

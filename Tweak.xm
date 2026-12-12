@@ -14,33 +14,67 @@ static BOOL isMessengerSettingsTable(UITableView *tableView) {
     return NO;
 }
 
-%hook UIView
-- (void)setBackgroundColor:(UIColor *)backgroundColor {
-    if ([[BGHelper sharedInstance] hasCustomBackground] &&
-        self.tag != 998877 && self.tag != 998878 && self.tag != 998879 &&
-        ![self isKindOfClass:[UIButton class]] &&
-        ![self isKindOfClass:[UIImageView class]] &&
-        ![self isKindOfClass:[UITextField class]] &&
-        ![self isKindOfClass:[UITextView class]] &&
-        ![self isKindOfClass:[UISwitch class]] &&
-        ![self isKindOfClass:[UISlider class]]) {
-        
-        if ([[BGHelper sharedInstance] isOpaqueSystemOrBWColor:backgroundColor]) {
-            %orig([UIColor clearColor]);
-            return;
-        }
+// 1. Vùng hiển thị tin nhắn trong cuộc trò chuyện
+static BOOL isChatMessageCollectionView(UICollectionView *collectionView) {
+    if (collectionView.bounds.size.width < 280 || collectionView.bounds.size.height < 300) {
+        return NO;
     }
-    %orig;
+
+    UIResponder *responder = collectionView;
+    while (responder) {
+        if ([responder isKindOfClass:[UIViewController class]]) {
+            UIViewController *vc = (UIViewController *)responder;
+            NSString *vcName = NSStringFromClass([vc class]);
+            if ([vcName containsString:@"Inbox"] ||
+                [vcName containsString:@"People"] ||
+                [vcName containsString:@"Montage"] ||
+                [vcName containsString:@"Story"] ||
+                [vcName containsString:@"Settings"] ||
+                [vcName containsString:@"MeTab"]) {
+                return NO;
+            }
+            if ([vcName containsString:@"Thread"] ||
+                [vcName containsString:@"Message"] ||
+                [vcName containsString:@"Chat"] ||
+                (vc.navigationController && vc.navigationController.viewControllers.count > 1)) {
+                return YES;
+            }
+        }
+        responder = [responder nextResponder];
+    }
+    return NO;
 }
-%end
+
+// 2. Vùng danh sách Đoạn chat ở màn hình chính
+static BOOL isInboxCollectionView(UICollectionView *collectionView) {
+    if (collectionView.bounds.size.width < 280 || collectionView.bounds.size.height < 350) {
+        return NO;
+    }
+
+    UIResponder *responder = collectionView;
+    while (responder) {
+        if ([responder isKindOfClass:[UIViewController class]]) {
+            UIViewController *vc = (UIViewController *)responder;
+            NSString *vcName = NSStringFromClass([vc class]);
+            if ([vcName containsString:@"Inbox"] ||
+                [vcName containsString:@"ThreadList"] ||
+                [vcName containsString:@"MainTab"]) {
+                return YES;
+            }
+            // Nếu là màn hình gốc đầu tiên của NavigationController (không phải màn hình chat con)
+            if (vc.navigationController && vc.navigationController.viewControllers.firstObject == vc &&
+                ![vcName containsString:@"Settings"] && ![vcName containsString:@"MeTab"]) {
+                return YES;
+            }
+        }
+        responder = [responder nextResponder];
+    }
+    return NO;
+}
 
 %hook UITableView
 - (void)layoutSubviews {
     %orig;
-    if ([[BGHelper sharedInstance] hasCustomBackground]) {
-        self.backgroundColor = [UIColor clearColor];
-        self.backgroundView = nil;
-    }
     if (isMessengerSettingsTable(self) && !self.tableHeaderView) {
         UIView *headerContainer = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.bounds.size.width, 64)];
         headerContainer.backgroundColor = [UIColor clearColor];
@@ -67,31 +101,44 @@ static BOOL isMessengerSettingsTable(UITableView *tableView) {
 %hook UICollectionView
 - (void)layoutSubviews {
     %orig;
-    if ([[BGHelper sharedInstance] hasCustomBackground]) {
-        self.backgroundColor = [UIColor clearColor];
-        self.backgroundView = nil;
+    // Xử lý khung chat bên trong
+    if (isChatMessageCollectionView(self)) {
+        if ([[BGHelper sharedInstance] hasCustomBackground]) {
+            self.backgroundColor = [UIColor clearColor];
+            self.backgroundView = nil;
+            if (self.superview) {
+                self.superview.backgroundColor = [UIColor clearColor];
+                [[BGHelper sharedInstance] applyBackgroundToChatView:self.superview];
+            }
+        } else {
+            [[self.superview viewWithTag:998870] removeFromSuperview];
+        }
+    }
+    // Xử lý màn hình chính (Đoạn chat) khi công tắc gạt ON
+    else if (isInboxCollectionView(self)) {
+        if ([[BGHelper sharedInstance] hasCustomBackground] && [[BGHelper sharedInstance] showOnInboxEnabled]) {
+            self.backgroundColor = [UIColor clearColor];
+            self.backgroundView = nil;
+            if (self.superview) {
+                self.superview.backgroundColor = [UIColor clearColor];
+                [[BGHelper sharedInstance] applyBackgroundToInboxView:self.superview];
+            }
+        } else {
+            [[self.superview viewWithTag:998880] removeFromSuperview];
+        }
     }
 }
 %end
 
-%hook UIViewController
-- (void)viewDidAppear:(BOOL)animated {
-    %orig;
-    if ([[BGHelper sharedInstance] hasCustomBackground]) {
-        [[BGHelper sharedInstance] applyBackgroundToWindow:self.view.window];
-    }
-}
-%end
-
-%hook UIWindow
-- (void)makeKeyAndVisible {
-    %orig;
-    [[BGHelper sharedInstance] applyBackgroundToWindow:self];
-}
+%hook UICollectionViewCell
 - (void)layoutSubviews {
     %orig;
-    if (self.isKeyWindow) {
-        [[BGHelper sharedInstance] applyBackgroundToWindow:self];
+    if ([[BGHelper sharedInstance] hasCustomBackground] && [self.superview isKindOfClass:[UICollectionView class]]) {
+        UICollectionView *cv = (UICollectionView *)self.superview;
+        if (isChatMessageCollectionView(cv) || (isInboxCollectionView(cv) && [[BGHelper sharedInstance] showOnInboxEnabled])) {
+            self.backgroundColor = [UIColor clearColor];
+            self.contentView.backgroundColor = [UIColor clearColor];
+        }
     }
 }
 %end

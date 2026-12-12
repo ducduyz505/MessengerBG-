@@ -5,8 +5,10 @@
 
 + (instancetype)sharedInstance;
 - (void)showSettingsMenu;
-- (void)applyBackgroundToWindow:(UIWindow *)window;
+- (void)applyBackgroundToChatView:(UIView *)chatContainer;
+- (void)applyBackgroundToInboxView:(UIView *)inboxContainer;
+- (void)refreshAllBackgrounds;
 - (BOOL)hasCustomBackground;
-- (BOOL)isOpaqueSystemOrBWColor:(UIColor *)color;
+- (BOOL)showOnInboxEnabled;
 
 @end

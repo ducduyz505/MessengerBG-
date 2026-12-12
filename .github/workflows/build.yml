@@ -28,6 +28,7 @@ jobs:
           ln -s $(which ld64.lld) $HOME/theos/toolchain/linux/iphone/bin/ld
           ln -s $(which llvm-ar) $HOME/theos/toolchain/linux/iphone/bin/ar
           ln -s $(which llvm-strip) $HOME/theos/toolchain/linux/iphone/bin/strip
+          ln -s $(which true) $HOME/theos/toolchain/linux/iphone/bin/ldid
           curl -fSL https://github.com/theos/sdks/releases/latest/download/iPhoneOS16.5.sdk.tar.xz -o sdk.tar.xz
           tar -xJf sdk.tar.xz -C $HOME/theos/sdks
           rm sdk.tar.xz
@@ -35,7 +36,7 @@ jobs:
 
       - name: Build Tweak
         run: |
-          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless MessengerBG_LDFLAGS="-fuse-ld=lld" STRIP=true LDID=true
+          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless MessengerBG_LDFLAGS="-fuse-ld=lld"
 
       - name: Extract Dylib
         run: |

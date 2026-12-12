@@ -7,15 +7,22 @@ on:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup Theos
+      - name: Install Dependencies
         run: |
-          git clone --recursive https://github.com/theos/theos.git $HOME/theos
+          sudo apt-get update
+          sudo apt-get install -y fakeroot git perl clang lld libc6-dev
+
+      - name: Setup Theos & SDK
+        run: |
+          git clone --depth=1 --recursive --shallow-submodules https://github.com/theos/theos.git $HOME/theos
+          mkdir -p $HOME/theos/sdks
+          curl -L https://github.com/xybp888/iOS-SDKs/releases/download/iOS-SDKs/iPhoneOS16.5.sdk.tar.xz | tar -xJ -C $HOME/theos/sdks
           echo "THEOS=$HOME/theos" >> $GITHUB_ENV
 
       - name: Build Tweak

@@ -21,13 +21,15 @@ jobs:
       - name: Setup Theos & SDK
         run: |
           git clone --depth=1 --recursive --shallow-submodules https://github.com/theos/theos.git $HOME/theos
-          mkdir -p $HOME/theos/sdks $HOME/theos/toolchain/linux/iphone
+          mkdir -p $HOME/theos/sdks $HOME/theos/toolchain/linux/iphone/bin
+          ln -s $(which clang) $HOME/theos/toolchain/linux/iphone/bin/clang
+          ln -s $(which clang++) $HOME/theos/toolchain/linux/iphone/bin/clang++
+          ln -s $(which ld.lld) $HOME/theos/toolchain/linux/iphone/bin/ld
+          ln -s $(which llvm-ar) $HOME/theos/toolchain/linux/iphone/bin/ar
+          ln -s $(which llvm-strip) $HOME/theos/toolchain/linux/iphone/bin/strip
           curl -fSL https://github.com/theos/sdks/releases/latest/download/iPhoneOS16.5.sdk.tar.xz -o sdk.tar.xz
           tar -xJf sdk.tar.xz -C $HOME/theos/sdks
           rm sdk.tar.xz
-          curl -fSL https://github.com/CRKatri/llvm-project/releases/download/swift-5.9.2-RELEASE/swift-5.9.2-RELEASE-ubuntu22.04.tar.gz -o toolchain.tar.gz
-          tar -xzf toolchain.tar.gz --strip-components=2 -C $HOME/theos/toolchain/linux/iphone
-          rm toolchain.tar.gz
           echo "THEOS=$HOME/theos" >> $GITHUB_ENV
 
       - name: Build Tweak

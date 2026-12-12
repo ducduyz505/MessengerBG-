@@ -72,13 +72,6 @@ static BOOL isInboxScrollView(UIScrollView *scrollView) {
     return NO;
 }
 
-%hook UIWindow
-- (void)makeKeyAndVisible {
-    %orig;
-    [[BGHelper sharedInstance] showStartupToast];
-}
-%end
-
 %hook UITableView
 - (void)layoutSubviews {
     %orig;
@@ -172,10 +165,23 @@ static BOOL isInboxScrollView(UIScrollView *scrollView) {
     %orig;
     if ([[BGHelper sharedInstance] hasCustomBackground] && [self.superview isKindOfClass:[UICollectionView class]]) {
         UICollectionView *cv = (UICollectionView *)self.superview;
-        if (isChatScrollView(cv) || (isInboxScrollView(cv) && [[BGHelper sharedInstance] showOnInboxEnabled])) {
+        if (isChatScrollView(cv)) {
+            self.backgroundColor = [UIColor clearColor];
+            self.contentView.backgroundColor = [UIColor clearColor];
+            [[BGHelper sharedInstance] fixChatBubblesInView:self.contentView];
+        } else if (isInboxScrollView(cv) && [[BGHelper sharedInstance] showOnInboxEnabled]) {
             self.backgroundColor = [UIColor clearColor];
             self.contentView.backgroundColor = [UIColor clearColor];
         }
     }
 }
 %end
+
+%ctor {
+    [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidBecomeActiveNotification
+                                                      object:nil
+                                                       queue:[NSOperationQueue mainQueue]
+                                                  usingBlock:^(NSNotification *note) {
+        [[BGHelper sharedInstance] showStartupToast];
+    }];
+}

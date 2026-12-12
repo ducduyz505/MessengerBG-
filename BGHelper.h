@@ -8,6 +8,7 @@
 - (void)showSettingsMenu;
 - (void)applyBackgroundToChatView:(UIView *)chatContainer;
 - (void)applyBackgroundToInboxView:(UIView *)inboxContainer;
+- (void)fixChatBubblesInView:(UIView *)root;
 - (void)refreshAllBackgrounds;
 - (BOOL)hasCustomBackground;
 - (BOOL)showOnInboxEnabled;

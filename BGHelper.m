@@ -7,6 +7,7 @@
 @property (nonatomic, strong) UIControl *startupToastCard;
 @property (nonatomic, weak) UILabel *qualityStatusLabel;
 @property (nonatomic, weak) UILabel *dimStatusLabel;
+@property (nonatomic, assign) BOOL hasShownStartupToast;
 @end
 
 @implementation BGHelper
@@ -53,7 +54,6 @@
     return 1.0 - [self clarityValue];
 }
 
-// Nhãn độ nét kèm biểu cảm mặt nhảy theo thanh trượt
 - (NSString *)qualityDescriptionForClarity:(CGFloat)clarity {
     if (clarity <= 0.05) return @"144p (Mờ tịt 😵‍💫)";
     if (clarity < 0.25)  return @"360p (Hơi mù 🫠)";
@@ -68,9 +68,11 @@
         if ([scene isKindOfClass:[UIWindowScene class]]) {
             UIWindowScene *windowScene = (UIWindowScene *)scene;
             for (UIWindow *w in windowScene.windows) {
-                if (w.isKeyWindow) return w;
+                if (w.isKeyWindow && !w.hidden && w.bounds.size.width > 0) return w;
             }
-            if (windowScene.windows.firstObject) return windowScene.windows.firstObject;
+            for (UIWindow *w in windowScene.windows) {
+                if (!w.hidden && w.bounds.size.width > 0) return w;
+            }
         }
     }
     return nil;
@@ -85,78 +87,118 @@
     return topVC;
 }
 
-// Popup thông báo tác giả chính giữa màn hình (Tự tắt sau 3.5 giây hoặc chạm để tắt)
+- (BOOL)isBubbleCandidateColor:(UIColor *)color {
+    if (!color || color == [UIColor clearColor]) return NO;
+    CGFloat r = 0, g = 0, b = 0, a = 0;
+    if ([color getRed:&r green:&g blue:&b alpha:&a]) {
+        if (a < 0.85) return NO;
+        BOOL isMessengerBlue = (r < 0.25 && g > 0.30 && g < 0.75 && b > 0.75);
+        BOOL isNearGray = (fabs(r - g) < 0.05 && fabs(g - b) < 0.05);
+        BOOL isDarkGray = isNearGray && (r <= 0.32);
+        BOOL isLightGray = isNearGray && (r >= 0.82 && r <= 0.96);
+        return (isMessengerBlue || isDarkGray || isLightGray);
+    }
+    CGFloat w = 0;
+    if ([color getWhite:&w alpha:&a]) {
+        if (a < 0.85) return NO;
+        return (w <= 0.32 || (w >= 0.82 && w <= 0.96));
+    }
+    return NO;
+}
+
+- (void)fixChatBubblesInView:(UIView *)root {
+    if (!root) return;
+    CGFloat w = root.bounds.size.width;
+    CGFloat h = root.bounds.size.height;
+
+    if (w >= 34 && w <= 320 && h >= 28 && h <= 600) {
+        if ([self isBubbleCandidateColor:root.backgroundColor]) {
+            root.layer.cornerRadius = MIN(18.0, h / 2.0);
+            root.layer.masksToBounds = YES;
+            root.clipsToBounds = YES;
+        }
+    }
+
+    for (UIView *sub in root.subviews) {
+        [self fixChatBubblesInView:sub];
+    }
+}
+
 - (void)showStartupToast {
-    static dispatch_once_t toastOnceToken;
-    dispatch_once(&toastOnceToken, ^{
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.7 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            UIWindow *window = [self activeWindow];
-            if (!window) return;
+    if (self.hasShownStartupToast) return;
 
-            CGFloat cardW = 300.0;
-            CGFloat cardH = 195.0;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (self.hasShownStartupToast) return;
+        UIWindow *window = [self activeWindow];
+        if (!window) return;
 
-            UIControl *card = [[UIControl alloc] initWithFrame:CGRectMake((window.bounds.size.width - cardW) / 2.0,
-                                                                          (window.bounds.size.height - cardH) / 2.0,
-                                                                          cardW, cardH)];
-            card.layer.cornerRadius = 22.0;
-            card.layer.masksToBounds = YES;
-            card.alpha = 0.0;
-            card.transform = CGAffineTransformMakeScale(0.85, 0.85);
-            [card addTarget:self action:@selector(dismissStartupToast) forControlEvents:UIControlEventTouchUpInside];
-            self.startupToastCard = card;
+        self.hasShownStartupToast = YES;
 
-            UIVisualEffectView *blur = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterialDark]];
-            blur.frame = card.bounds;
-            blur.userInteractionEnabled = NO;
-            [card addSubview:blur];
+        CGFloat cardW = 300.0;
+        CGFloat cardH = 195.0;
 
-            UIImageView *iconView = [[UIImageView alloc] initWithFrame:CGRectMake((cardW - 30) / 2.0, 16, 30, 30)];
-            iconView.image = [UIImage systemImageNamed:@"sparkles"];
-            iconView.tintColor = [UIColor systemCyanColor];
-            iconView.contentMode = UIViewContentModeScaleAspectFit;
-            [card addSubview:iconView];
+        UIControl *card = [[UIControl alloc] initWithFrame:CGRectMake((window.bounds.size.width - cardW) / 2.0,
+                                                                      (window.bounds.size.height - cardH) / 2.0,
+                                                                      cardW, cardH)];
+        card.layer.cornerRadius = 22.0;
+        card.layer.masksToBounds = YES;
+        card.layer.zPosition = 999999;
+        card.alpha = 0.0;
+        card.transform = CGAffineTransformMakeScale(0.85, 0.85);
+        [card addTarget:self action:@selector(dismissStartupToast) forControlEvents:UIControlEventTouchUpInside];
+        self.startupToastCard = card;
 
-            UILabel *titleLabel = [[UILabel alloc] initWithFrame:CGRectMake(16, 50, cardW - 32, 24)];
-            titleLabel.text = @"MessengerBG v1.8.1";
-            titleLabel.font = [UIFont systemFontOfSize:18 weight:UIFontWeightBold];
-            titleLabel.textColor = [UIColor whiteColor];
-            titleLabel.textAlignment = NSTextAlignmentCenter;
-            [card addSubview:titleLabel];
+        UIVisualEffectView *blur = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterialDark]];
+        blur.frame = card.bounds;
+        blur.userInteractionEnabled = NO;
+        [card addSubview:blur];
 
-            UILabel *authorLabel = [[UILabel alloc] initWithFrame:CGRectMake(16, 74, cardW - 32, 18)];
-            authorLabel.text = @"Dev by Đức Duy (QiCutee)";
-            authorLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
-            authorLabel.textColor = [UIColor systemCyanColor];
-            authorLabel.textAlignment = NSTextAlignmentCenter;
-            [card addSubview:authorLabel];
+        UIImageView *iconView = [[UIImageView alloc] initWithFrame:CGRectMake((cardW - 30) / 2.0, 16, 30, 30)];
+        iconView.image = [UIImage systemImageNamed:@"sparkles"];
+        iconView.tintColor = [UIColor systemCyanColor];
+        iconView.contentMode = UIViewContentModeScaleAspectFit;
+        [card addSubview:iconView];
 
-            UILabel *bioLabel = [[UILabel alloc] initWithFrame:CGRectMake(18, 100, cardW - 36, 62)];
-            bioLabel.text = @"• Hệ điều hành: Cú đêm chuyên nghiệp 🦉\n• Sở trường: Chọc ngoáy UI & đấu tủ điện ⚡\n• Trạng thái: Code bằng đam mê, fix bằng tâm linh 🤡";
-            bioLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
-            bioLabel.textColor = [UIColor colorWithWhite:0.92 alpha:1.0];
-            bioLabel.numberOfLines = 3;
-            bioLabel.textAlignment = NSTextAlignmentCenter;
-            [card addSubview:bioLabel];
+        UILabel *titleLabel = [[UILabel alloc] initWithFrame:CGRectMake(16, 50, cardW - 32, 24)];
+        titleLabel.text = @"MessengerBG v1.8.3";
+        titleLabel.font = [UIFont systemFontOfSize:18 weight:UIFontWeightBold];
+        titleLabel.textColor = [UIColor whiteColor];
+        titleLabel.textAlignment = NSTextAlignmentCenter;
+        [card addSubview:titleLabel];
 
-            UILabel *hintLabel = [[UILabel alloc] initWithFrame:CGRectMake(16, 168, cardW - 32, 16)];
-            hintLabel.text = @"(Tự động ẩn sau 3.5s • Chạm để đóng)";
-            hintLabel.font = [UIFont systemFontOfSize:10 weight:UIFontWeightRegular];
-            hintLabel.textColor = [UIColor colorWithWhite:0.65 alpha:1.0];
-            hintLabel.textAlignment = NSTextAlignmentCenter;
-            [card addSubview:hintLabel];
+        UILabel *authorLabel = [[UILabel alloc] initWithFrame:CGRectMake(16, 74, cardW - 32, 18)];
+        authorLabel.text = @"Dev by Đức Duy (QiCutee)";
+        authorLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+        authorLabel.textColor = [UIColor systemCyanColor];
+        authorLabel.textAlignment = NSTextAlignmentCenter;
+        [card addSubview:authorLabel];
 
-            [window addSubview:card];
+        UILabel *bioLabel = [[UILabel alloc] initWithFrame:CGRectMake(18, 100, cardW - 36, 62)];
+        bioLabel.text = @"• Hệ điều hành: Cú đêm chuyên nghiệp 🦉\n• Sở trường: Chọc ngoáy UI & đấu tủ điện ⚡\n• Trạng thái: Code bằng đam mê, fix bằng tâm linh 🤡";
+        bioLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
+        bioLabel.textColor = [UIColor colorWithWhite:0.92 alpha:1.0];
+        bioLabel.numberOfLines = 3;
+        bioLabel.textAlignment = NSTextAlignmentCenter;
+        [card addSubview:bioLabel];
 
-            [UIView animateWithDuration:0.45 delay:0 usingSpringWithDamping:0.75 initialSpringVelocity:0.6 options:UIViewAnimationOptionCurveEaseOut animations:^{
-                card.alpha = 1.0;
-                card.transform = CGAffineTransformIdentity;
-            } completion:^(BOOL finished) {
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                    [self dismissStartupToast];
-                });
-            }];
-        });
+        UILabel *hintLabel = [[UILabel alloc] initWithFrame:CGRectMake(16, 168, cardW - 32, 16)];
+        hintLabel.text = @"(Tự động ẩn sau 12s • Chạm để đóng)";
+        hintLabel.font = [UIFont systemFontOfSize:10 weight:UIFontWeightRegular];
+        hintLabel.textColor = [UIColor colorWithWhite:0.65 alpha:1.0];
+        hintLabel.textAlignment = NSTextAlignmentCenter;
+        [card addSubview:hintLabel];
+
+        [window addSubview:card];
+        [window bringSubviewToFront:card];
+
+        [UIView animateWithDuration:0.45 delay:0 usingSpringWithDamping:0.75 initialSpringVelocity:0.6 options:UIViewAnimationOptionCurveEaseOut animations:^{
+            card.alpha = 1.0;
+            card.transform = CGAffineTransformIdentity;
+        } completion:^(BOOL finished) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(12.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                [self dismissStartupToast];
+            });
+        }];
     });
 }
 
@@ -295,7 +337,7 @@
     [card addSubview:cardBlur];
 
     UILabel *titleLabel = [[UILabel alloc] initWithFrame:CGRectMake(16, 20, cardW - 32, 24)];
-    titleLabel.text = @"MessengerBG v1.8.1";
+    titleLabel.text = @"MessengerBG v1.8.3";
     titleLabel.textAlignment = NSTextAlignmentCenter;
     titleLabel.font = [UIFont systemFontOfSize:19 weight:UIFontWeightBold];
     titleLabel.textColor = [UIColor labelColor];

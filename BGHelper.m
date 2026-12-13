@@ -2,9 +2,10 @@
 #import <objc/runtime.h>
 #import <QuartzCore/QuartzCore.h>
 
-static NSInteger const kBGChatBgTag     = 998870;
-static NSInteger const kBGInboxBgTag    = 998880;
-static NSInteger const kBGLiquidBarTag  = 998895;
+static NSInteger const kBGChatBgTag      = 998870;
+static NSInteger const kBGInboxBgTag     = 998880;
+static NSInteger const kBGLiquidBarTag   = 998895;
+static NSInteger const kBGLiquidTabTag   = 998896;
 static NSString * const kBGImageFileName = @"messenger_bg_custom.jpg";
 
 static NSString * const kBGKeyShowInbox      = @"BG_ShowOnInboxEnabled";
@@ -164,6 +165,64 @@ static NSString * const kBGKeyAntiSeen       = @"BG_AntiSeenEnabled";
     }
 }
 
+- (void)applyLiquidGlassToBottomTabBar:(UIView *)tabBarView {
+    if (!_liquidGlassNavEnabled || !tabBarView) return;
+    CGFloat w = tabBarView.bounds.size.width;
+    CGFloat h = tabBarView.bounds.size.height;
+    if (w < 220 || h < 40 || h > 130) return;
+
+    tabBarView.backgroundColor = [UIColor clearColor];
+    tabBarView.opaque = NO;
+
+    if ([tabBarView isKindOfClass:[UITabBar class]]) {
+        UITabBar *tb = (UITabBar *)tabBarView;
+        tb.translucent = YES;
+        tb.backgroundImage = [[UIImage alloc] init];
+        tb.shadowImage = [[UIImage alloc] init];
+        if (@available(iOS 13.0, *)) {
+            UITabBarAppearance *app = [[UITabBarAppearance alloc] init];
+            [app configureWithTransparentBackground];
+            app.backgroundColor = [UIColor clearColor];
+            app.shadowColor = [UIColor clearColor];
+            tb.standardAppearance = app;
+            if (@available(iOS 15.0, *)) {
+                tb.scrollEdgeAppearance = app;
+            }
+        }
+    }
+
+    CGRect glassFrame = CGRectInset(tabBarView.bounds, 10.0f, 4.0f);
+    if (glassFrame.size.width <= 40 || glassFrame.size.height <= 24) {
+        glassFrame = tabBarView.bounds;
+    }
+
+    UIView *existing = [tabBarView viewWithTag:kBGLiquidTabTag];
+    if (!existing) {
+        UIView *glassBox = [[UIView alloc] initWithFrame:glassFrame];
+        glassBox.tag = kBGLiquidTabTag;
+        glassBox.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        glassBox.userInteractionEnabled = NO;
+        glassBox.backgroundColor = [UIColor colorWithWhite:1.0f alpha:0.06f];
+        glassBox.layer.cornerRadius = MIN(26.0f, glassFrame.size.height * 0.42f);
+        glassBox.layer.masksToBounds = YES;
+        glassBox.layer.borderWidth = 0.75f;
+        glassBox.layer.borderColor = [UIColor colorWithWhite:1.0f alpha:0.32f].CGColor;
+
+        UIBlurEffect *blur = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterial];
+        UIVisualEffectView *blurView = [[UIVisualEffectView alloc] initWithEffect:blur];
+        blurView.frame = glassBox.bounds;
+        blurView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        blurView.alpha = 0.72f;
+
+        [glassBox addSubview:blurView];
+        [tabBarView insertSubview:glassBox atIndex:0];
+    } else {
+        existing.frame = glassFrame;
+        existing.layer.cornerRadius = MIN(26.0f, glassFrame.size.height * 0.42f);
+        [tabBarView sendSubviewToBack:existing];
+    }
+}
+
 - (void)applyLiquidGlassToBarView:(UIView *)barView isStory:(BOOL)isStory {
     if (!_liquidGlassNavEnabled || !barView || barView.bounds.size.width < 120 || barView.bounds.size.height < 28) return;
 
@@ -171,9 +230,9 @@ static NSString * const kBGKeyAntiSeen       = @"BG_AntiSeenEnabled";
     barView.opaque = NO;
 
     UIView *existing = [barView viewWithTag:kBGLiquidBarTag];
-    CGFloat glassAlpha = isStory ? 0.35f : 0.72f;
-    CGFloat tintAlpha  = isStory ? 0.04f : 0.10f;
-    CGFloat borderAlpha = isStory ? 0.18f : 0.32f;
+    CGFloat glassAlpha  = isStory ? 0.28f : 0.65f;
+    CGFloat tintAlpha   = isStory ? 0.03f : 0.07f;
+    CGFloat borderAlpha = isStory ? 0.14f : 0.25f;
 
     if (!existing) {
         UIView *glassContainer = [[UIView alloc] initWithFrame:barView.bounds];
@@ -181,9 +240,8 @@ static NSString * const kBGKeyAntiSeen       = @"BG_AntiSeenEnabled";
         glassContainer.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         glassContainer.userInteractionEnabled = NO;
         glassContainer.backgroundColor = [UIColor colorWithWhite:1.0f alpha:tintAlpha];
-        glassContainer.layer.cornerRadius = isStory ? 18.0f : 14.0f;
         glassContainer.layer.masksToBounds = YES;
-        glassContainer.layer.borderWidth = 0.75f;
+        glassContainer.layer.borderWidth = 0.6f;
         glassContainer.layer.borderColor = [UIColor colorWithWhite:1.0f alpha:borderAlpha].CGColor;
 
         UIBlurEffectStyle style = isStory ? UIBlurEffectStyleSystemUltraThinMaterial : UIBlurEffectStyleSystemThinMaterial;
@@ -207,6 +265,10 @@ static NSString * const kBGKeyAntiSeen       = @"BG_AntiSeenEnabled";
     if (!_liquidGlassNavEnabled || !vc) return;
     NSString *cls = NSStringFromClass([vc class]);
     BOOL isStory = ([cls containsString:@"Story"] || [cls containsString:@"Montage"]);
+
+    if (vc.tabBarController && vc.tabBarController.tabBar) {
+        [self applyLiquidGlassToBottomTabBar:vc.tabBarController.tabBar];
+    }
 
     if (vc.navigationController && vc.navigationController.navigationBar) {
         UINavigationBar *bar = vc.navigationController.navigationBar;

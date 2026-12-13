@@ -1,73 +1,67 @@
 #import "BGHelper.h"
 
-static BOOL isMessengerSettingsTable(UITableView *tableView) {
-    UIResponder *responder = tableView;
-    while (responder) {
-        if ([responder isKindOfClass:[UIViewController class]]) {
-            NSString *vcName = NSStringFromClass([responder class]);
-            if ([vcName containsString:@"Settings"] || [vcName containsString:@"MeTab"] || [vcName containsString:@"Profile"]) {
+static BOOL bgIsSettingsTable(UITableView *tableView) {
+    UIResponder *r = tableView;
+    while (r) {
+        if ([r isKindOfClass:[UIViewController class]]) {
+            NSString *cls = NSStringFromClass([r class]);
+            if ([cls containsString:@"Settings"] || [cls containsString:@"MeTab"] || [cls containsString:@"Profile"]) {
                 return YES;
             }
         }
-        responder = [responder nextResponder];
+        r = [r nextResponder];
     }
     return NO;
 }
 
-static BOOL isChatScrollView(UIScrollView *scrollView) {
-    if (scrollView.bounds.size.width < 280 || scrollView.bounds.size.height < 300) {
-        return NO;
-    }
-
-    UIResponder *responder = scrollView;
-    while (responder) {
-        if ([responder isKindOfClass:[UIViewController class]]) {
-            UIViewController *vc = (UIViewController *)responder;
-            NSString *vcName = NSStringFromClass([vc class]);
-            if ([vcName containsString:@"Inbox"] ||
-                [vcName containsString:@"ThreadList"] ||
-                [vcName containsString:@"People"] ||
-                [vcName containsString:@"Montage"] ||
-                [vcName containsString:@"Story"] ||
-                [vcName containsString:@"Settings"] ||
-                [vcName containsString:@"MeTab"]) {
+static BOOL bgIsChatCollectionView(UICollectionView *cv) {
+    if (cv.bounds.size.width < 280 || cv.bounds.size.height < 300) return NO;
+    UIResponder *r = cv;
+    while (r) {
+        if ([r isKindOfClass:[UIViewController class]]) {
+            UIViewController *vc = (UIViewController *)r;
+            NSString *cls = NSStringFromClass([vc class]);
+            if ([cls containsString:@"Inbox"] ||
+                [cls containsString:@"ThreadList"] ||
+                [cls containsString:@"People"] ||
+                [cls containsString:@"Montage"] ||
+                [cls containsString:@"Story"] ||
+                [cls containsString:@"Settings"] ||
+                [cls containsString:@"MeTab"]) {
                 return NO;
             }
-            if ([vcName containsString:@"Thread"] ||
-                [vcName containsString:@"Message"] ||
-                [vcName containsString:@"Chat"] ||
+            if ([cls containsString:@"Thread"] ||
+                [cls containsString:@"Message"] ||
+                [cls containsString:@"Chat"] ||
                 (vc.navigationController && vc.navigationController.viewControllers.count > 1)) {
                 return YES;
             }
         }
-        responder = [responder nextResponder];
+        r = [r nextResponder];
     }
     return NO;
 }
 
-static BOOL isInboxScrollView(UIScrollView *scrollView) {
-    if (scrollView.bounds.size.width < 280 || scrollView.bounds.size.height < 350) {
-        return NO;
-    }
-
-    UIResponder *responder = scrollView;
-    while (responder) {
-        if ([responder isKindOfClass:[UIViewController class]]) {
-            UIViewController *vc = (UIViewController *)responder;
-            NSString *vcName = NSStringFromClass([vc class]);
-            if ([vcName containsString:@"Settings"] || [vcName containsString:@"MeTab"] || [vcName containsString:@"Profile"]) {
+static BOOL bgIsInboxScrollView(UIScrollView *sv) {
+    if (sv.bounds.size.width < 280 || sv.bounds.size.height < 350) return NO;
+    UIResponder *r = sv;
+    while (r) {
+        if ([r isKindOfClass:[UIViewController class]]) {
+            UIViewController *vc = (UIViewController *)r;
+            NSString *cls = NSStringFromClass([vc class]);
+            if ([cls containsString:@"Settings"] || [cls containsString:@"MeTab"] || [cls containsString:@"Profile"]) {
                 return NO;
             }
-            if ([vcName containsString:@"Inbox"] ||
-                [vcName containsString:@"ThreadList"] ||
-                [vcName containsString:@"MainTab"]) {
+            if ([cls containsString:@"Inbox"] ||
+                [cls containsString:@"ThreadList"] ||
+                [cls containsString:@"MainTab"]) {
                 return YES;
             }
             if (vc.tabBarController && (!vc.navigationController || vc.navigationController.viewControllers.firstObject == vc)) {
                 return YES;
             }
         }
-        responder = [responder nextResponder];
+        r = [r nextResponder];
     }
     return NO;
 }
@@ -75,7 +69,8 @@ static BOOL isInboxScrollView(UIScrollView *scrollView) {
 %hook UITableView
 - (void)layoutSubviews {
     %orig;
-    if (isMessengerSettingsTable(self) && !self.tableHeaderView) {
+
+    if (bgIsSettingsTable(self) && !self.tableHeaderView && self.bounds.size.width > 40) {
         UIView *headerContainer = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.bounds.size.width, 64)];
         headerContainer.backgroundColor = [UIColor clearColor];
 
@@ -86,8 +81,10 @@ static BOOL isInboxScrollView(UIScrollView *scrollView) {
         bgButton.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
         bgButton.contentEdgeInsets = UIEdgeInsetsMake(0, 16, 0, 16);
 
-        [bgButton setImage:[UIImage systemImageNamed:@"photo.on.rectangle.angled"] forState:UIControlStateNormal];
-        [bgButton setTitle:@"  Hình nền Messenger (Đức Duy)" forState:UIControlStateNormal];
+        if (@available(iOS 13.0, *)) {
+            [bgButton setImage:[UIImage systemImageNamed:@"photo.on.rectangle.angled"] forState:UIControlStateNormal];
+        }
+        [bgButton setTitle:@"  Messenger BG Plus (Đức Duy)" forState:UIControlStateNormal];
         bgButton.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
         bgButton.tintColor = [UIColor systemBlueColor];
 
@@ -97,33 +94,16 @@ static BOOL isInboxScrollView(UIScrollView *scrollView) {
         return;
     }
 
-    if (isInboxScrollView(self)) {
+    if (bgIsInboxScrollView(self)) {
+        UIView *targetContainer = self.superview ? self.superview : self;
         if ([[BGHelper sharedInstance] hasCustomBackground] && [[BGHelper sharedInstance] showOnInboxEnabled]) {
             self.backgroundColor = [UIColor clearColor];
             self.backgroundView = nil;
-            UIView *targetContainer = self.superview ? self.superview : self;
             targetContainer.backgroundColor = [UIColor clearColor];
-            if (targetContainer.superview) targetContainer.superview.backgroundColor = [UIColor clearColor];
             [[BGHelper sharedInstance] applyBackgroundToInboxView:targetContainer];
         } else {
-            [[self.superview viewWithTag:998880] removeFromSuperview];
+            [[targetContainer viewWithTag:998880] removeFromSuperview];
             [[self viewWithTag:998880] removeFromSuperview];
-        }
-    }
-}
-%end
-
-%hook UITableViewCell
-- (void)layoutSubviews {
-    %orig;
-    if ([[BGHelper sharedInstance] hasCustomBackground] && [[BGHelper sharedInstance] showOnInboxEnabled]) {
-        UIView *parent = self.superview;
-        while (parent && ![parent isKindOfClass:[UITableView class]]) {
-            parent = parent.superview;
-        }
-        if ([parent isKindOfClass:[UITableView class]] && isInboxScrollView((UITableView *)parent)) {
-            self.backgroundColor = [UIColor clearColor];
-            self.contentView.backgroundColor = [UIColor clearColor];
         }
     }
 }
@@ -132,7 +112,8 @@ static BOOL isInboxScrollView(UIScrollView *scrollView) {
 %hook UICollectionView
 - (void)layoutSubviews {
     %orig;
-    if (isChatScrollView(self)) {
+
+    if (bgIsChatCollectionView(self)) {
         if ([[BGHelper sharedInstance] hasCustomBackground]) {
             self.backgroundColor = [UIColor clearColor];
             self.backgroundView = nil;
@@ -143,17 +124,15 @@ static BOOL isInboxScrollView(UIScrollView *scrollView) {
         } else {
             [[self.superview viewWithTag:998870] removeFromSuperview];
         }
-    }
-    else if (isInboxScrollView(self)) {
+    } else if (bgIsInboxScrollView(self)) {
+        UIView *targetContainer = self.superview ? self.superview : self;
         if ([[BGHelper sharedInstance] hasCustomBackground] && [[BGHelper sharedInstance] showOnInboxEnabled]) {
             self.backgroundColor = [UIColor clearColor];
             self.backgroundView = nil;
-            UIView *targetContainer = self.superview ? self.superview : self;
             targetContainer.backgroundColor = [UIColor clearColor];
-            if (targetContainer.superview) targetContainer.superview.backgroundColor = [UIColor clearColor];
             [[BGHelper sharedInstance] applyBackgroundToInboxView:targetContainer];
         } else {
-            [[self.superview viewWithTag:998880] removeFromSuperview];
+            [[targetContainer viewWithTag:998880] removeFromSuperview];
             [[self viewWithTag:998880] removeFromSuperview];
         }
     }
@@ -163,13 +142,10 @@ static BOOL isInboxScrollView(UIScrollView *scrollView) {
 %hook UICollectionViewCell
 - (void)layoutSubviews {
     %orig;
-    if ([[BGHelper sharedInstance] hasCustomBackground] && [self.superview isKindOfClass:[UICollectionView class]]) {
+    if (![[BGHelper sharedInstance] hasCustomBackground]) return;
+    if ([self.superview isKindOfClass:[UICollectionView class]]) {
         UICollectionView *cv = (UICollectionView *)self.superview;
-        if (isChatScrollView(cv)) {
-            self.backgroundColor = [UIColor clearColor];
-            self.contentView.backgroundColor = [UIColor clearColor];
-            [[BGHelper sharedInstance] fixChatBubblesInView:self.contentView];
-        } else if (isInboxScrollView(cv) && [[BGHelper sharedInstance] showOnInboxEnabled]) {
+        if (bgIsChatCollectionView(cv) || (bgIsInboxScrollView(cv) && [[BGHelper sharedInstance] showOnInboxEnabled])) {
             self.backgroundColor = [UIColor clearColor];
             self.contentView.backgroundColor = [UIColor clearColor];
         }

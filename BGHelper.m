@@ -295,6 +295,14 @@ static NSString * const kBGTikTokURL        = @"https://www.tiktok.com/@qicute1s
     }
 }
 
+- (void)bg_openTikTok {
+    [self openExternalLink:kBGTikTokURL];
+}
+
+- (void)bg_openFacebook {
+    [self openExternalLink:kBGFacebookURL];
+}
+
 - (void)showSettingsMenu {
     UIViewController *host = [self bgTopViewController];
     if (!host) return;
@@ -359,9 +367,7 @@ static NSString * const kBGTikTokURL        = @"https://www.tiktok.com/@qicute1s
     ttBtn.tintColor = [UIColor whiteColor];
     ttBtn.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
     [ttBtn setTitle:@"TikTok @qicute1st" forState:UIControlStateNormal];
-    [ttBtn addAction:[UIAction actionWithHandler:^(__unused UIAction *action) {
-        [self openExternalLink:kBGTikTokURL];
-    }] forControlEvents:UIControlEventTouchUpInside];
+    [ttBtn addTarget:self action:@selector(bg_openTikTok) forControlEvents:UIControlEventTouchUpInside];
     [infoCard addSubview:ttBtn];
 
     UIButton *fbBtn = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -372,9 +378,7 @@ static NSString * const kBGTikTokURL        = @"https://www.tiktok.com/@qicute1s
     fbBtn.tintColor = [UIColor colorWithRed:0.45f green:0.72f blue:1.0f alpha:1.0f];
     fbBtn.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
     [fbBtn setTitle:@"Facebook" forState:UIControlStateNormal];
-    [fbBtn addAction:[UIAction actionWithHandler:^(__unused UIAction *action) {
-        [self openExternalLink:kBGFacebookURL];
-    }] forControlEvents:UIControlEventTouchUpInside];
+    [fbBtn addTarget:self action:@selector(bg_openFacebook) forControlEvents:UIControlEventTouchUpInside];
     [infoCard addSubview:fbBtn];
 
     [scroll addSubview:infoCard];
@@ -576,6 +580,10 @@ static NSString * const kBGTikTokURL        = @"https://www.tiktok.com/@qicute1s
     [picker dismissViewControllerAnimated:YES completion:nil];
 }
 
+- (void)bg_dismissStartupCard:(UITapGestureRecognizer *)sender {
+    [sender.view removeFromSuperview];
+}
+
 - (void)showStartupToast {
     UIViewController *host = [self bgTopViewController];
     if (!host || !host.view) return;
@@ -618,9 +626,7 @@ static NSString * const kBGTikTokURL        = @"https://www.tiktok.com/@qicute1s
     t4.textAlignment = NSTextAlignmentCenter;
     [card addSubview:t4];
 
-    UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithActionBlock:^(__unused UITapGestureRecognizer *g) {
-        [card removeFromSuperview];
-    }];
+    UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(bg_dismissStartupCard:)];
     [card addGestureRecognizer:tap];
     [host.view addSubview:card];
 

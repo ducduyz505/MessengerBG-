@@ -19,6 +19,7 @@
 - (void)applyBackgroundToChatView:(UIView *)containerView;
 - (void)applyBackgroundToInboxView:(UIView *)containerView;
 - (void)styleChatBubblesInView:(UIView *)rootView;
+- (void)applyLiquidGlassToBarView:(UIView *)barView isStory:(BOOL)isStory;
 - (void)applyLiquidGlassNavIfAvailable:(UIViewController *)vc;
 - (NSString *)dumpPrivacyCandidates;
 - (void)showSettingsMenu;

@@ -1,8 +1,8 @@
 #import "BGHelper.h"
 #import <objc/runtime.h>
 
-static NSInteger const kBGChatBgTag  = 998870;
-static NSInteger const kBGInboxBgTag = 998880;
+static NSInteger const kBGChatBgTag   = 998870;
+static NSInteger const kBGInboxBgTag  = 998880;
 static NSInteger const kBGGlassNavTag = 998890;
 static NSString * const kBGImageFileName = @"messenger_bg_custom.jpg";
 
@@ -193,6 +193,26 @@ static NSString * const kBGKeyAntiSeen       = @"BG_AntiSeenEnabled";
     }
 }
 
+- (NSString *)dumpPrivacyCandidates {
+    unsigned int count = 0;
+    const char **classes = objc_copyClassNamesForImage(NULL, &count);
+    NSMutableArray<NSString *> *found = [NSMutableArray array];
+    NSArray<NSString *> *keywords = @[@"ephemeral", @"once", @"unsend", @"recall", @"typing", @"composing", @"seen", @"receipt", @"read"];
+
+    for (unsigned int i = 0; i < count && found.count < 40; i++) {
+        NSString *clsName = [NSString stringWithUTF8String:classes[i]];
+        NSString *lower = [clsName lowercaseString];
+        for (NSString *kw in keywords) {
+            if ([lower containsString:kw]) {
+                [found addObject:clsName];
+                break;
+            }
+        }
+    }
+    if (classes) free(classes);
+    return found.count ? [found componentsJoinedByString:@"\n"] : @"Khong tim thay ten class khop tu khoa.";
+}
+
 - (UIViewController *)bgTopViewController {
     UIViewController *top = nil;
     for (UIWindowScene *scene in [UIApplication sharedApplication].connectedScenes) {
@@ -269,6 +289,17 @@ static NSString * const kBGKeyAntiSeen       = @"BG_AntiSeenEnabled";
                                            handler:^(__unused UIAlertAction *a) {
         self.showOnInboxEnabled = !self.showOnInboxEnabled;
         [self refreshVisibleBackgrounds];
+    }]];
+
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Dò class riêng tư (check runtime)"
+                                             style:UIAlertActionStyleDefault
+                                           handler:^(__unused UIAlertAction *a) {
+        NSString *res = [self dumpPrivacyCandidates];
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Class ứng viên"
+                                                                      message:res
+                                                               preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
+        [host presentViewController:alert animated:YES completion:nil];
     }]];
 
     if ([self hasCustomBackground]) {

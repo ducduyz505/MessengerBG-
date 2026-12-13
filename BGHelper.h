@@ -20,6 +20,7 @@
 - (void)applyBackgroundToInboxView:(UIView *)containerView;
 - (void)styleChatBubblesInView:(UIView *)rootView;
 - (void)applyLiquidGlassNavIfAvailable:(UIViewController *)vc;
+- (NSString *)dumpPrivacyCandidates;
 - (void)showSettingsMenu;
 - (void)showStartupToast;
 

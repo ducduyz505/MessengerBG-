@@ -117,9 +117,11 @@
     cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
     cell.detailTextLabel.numberOfLines = 2;
 
-    if (row.symbol.length > 0 && @available(iOS 13.0, *)) {
-        cell.imageView.image = [UIImage systemImageNamed:row.symbol];
-        cell.imageView.tintColor = row.destructive ? [UIColor systemRedColor] : [UIColor systemBlueColor];
+    if (row.symbol.length > 0) {
+        if (@available(iOS 13.0, *)) {
+            cell.imageView.image = [UIImage systemImageNamed:row.symbol];
+            cell.imageView.tintColor = row.destructive ? [UIColor systemRedColor] : [UIColor systemBlueColor];
+        }
     }
 
     cell.accessoryView = nil;
@@ -408,7 +410,9 @@
         [card addSubview:blur];
 
         UIImageView *iconView = [[UIImageView alloc] initWithFrame:CGRectMake((cardW - 28) / 2.0, 14, 28, 28)];
-        iconView.image = [UIImage systemImageNamed:@"sparkles"];
+        if (@available(iOS 13.0, *)) {
+            iconView.image = [UIImage systemImageNamed:@"sparkles"];
+        }
         iconView.tintColor = [UIColor systemCyanColor];
         iconView.contentMode = UIViewContentModeScaleAspectFit;
         [card addSubview:iconView];

@@ -76,19 +76,49 @@ static BOOL bgIsStickerOrComposerView(UIView *view) {
             [cls containsString:@"MediaTray"]);
 }
 
-// Helper hook an toàn cho các selector đặc thù của Messenger theo từng bản
-static void bgSafeBlockVoidSelector(Class cls, SEL sel, BOOL (^shouldBlock)(void)) {
-    if (!cls || !sel) return;
-    Method m = class_getInstanceMethod(cls, sel);
-    if (!m) return;
-    IMP origIMP = method_getImplementation(m);
-    const char *types = method_getTypeEncoding(m);
-    IMP newIMP = imp_implementationWithBlock(^(id self) {
-        if (shouldBlock && shouldBlock()) return;
-        ((void (*)(id, SEL))origIMP)(self, sel);
-    });
-    method_setImplementation(m, newIMP);
-    (void)types;
+static BOOL bgIsTargetBarForLiquidGlass(UIView *view, BOOL *outIsStory) {
+    if (!view || !view.superview) return NO;
+    CGFloat w = view.bounds.size.width;
+    CGFloat h = view.bounds.size.height;
+    CGFloat superH = view.superview.bounds.size.height;
+    // Chỉ nhắm vào các thanh ngang dạng bar/header có chiều cao gọn (36..115pt)
+    if (w < 200 || h < 36 || h > 115 || superH < 400) return NO;
+
+    NSString *cls = NSStringFromClass([view class]);
+    BOOL isStoryView = ([cls containsString:@"Story"] || [cls containsString:@"Montage"]);
+
+    UIResponder *r = view;
+    while (r) {
+        if ([r isKindOfClass:[UIViewController class]]) {
+            NSString *vcCls = NSStringFromClass([r class]);
+            if ([vcCls containsString:@"Story"] || [vcCls containsString:@"Montage"]) {
+                isStoryView = YES;
+            }
+            BOOL matchesContext = isStoryView ||
+                [vcCls containsString:@"Chat"] ||
+                [vcCls containsString:@"Thread"] ||
+                [vcCls containsString:@"Message"] ||
+                [vcCls containsString:@"Settings"] ||
+                [vcCls containsString:@"MeTab"] ||
+                [vcCls containsString:@"Profile"];
+            if (matchesContext) {
+                if (outIsStory) *outIsStory = isStoryView;
+                return YES;
+            }
+        }
+        r = [r nextResponder];
+    }
+
+    if ([cls containsString:@"Header"] ||
+        [cls containsString:@"NavBar"] ||
+        [cls containsString:@"TopBar"] ||
+        [cls containsString:@"Composer"] ||
+        [cls containsString:@"InputBar"] ||
+        isStoryView) {
+        if (outIsStory) *outIsStory = isStoryView;
+        return YES;
+    }
+    return NO;
 }
 
 %hook UIViewController
@@ -184,6 +214,23 @@ static void bgSafeBlockVoidSelector(Class cls, SEL sel, BOOL (^shouldBlock)(void
 %end
 
 %hook UIView
+- (void)layoutSubviews {
+    %orig;
+    if (!self.window) return;
+
+    if ([[BGHelper sharedInstance] hasCustomBackground] &&
+        [[BGHelper sharedInstance] transparentStickerAndInputEnabled] &&
+        bgIsStickerOrComposerView(self)) {
+        self.backgroundColor = [UIColor clearColor];
+        self.opaque = NO;
+    }
+
+    BOOL isStory = NO;
+    if (bgIsTargetBarForLiquidGlass(self, &isStory)) {
+        [[BGHelper sharedInstance] applyLiquidGlassToBarView:self isStory:isStory];
+    }
+}
+
 - (void)didMoveToWindow {
     %orig;
     if (!self.window) return;
@@ -197,6 +244,4 @@ static void bgSafeBlockVoidSelector(Class cls, SEL sel, BOOL (^shouldBlock)(void
 %end
 
 %ctor {
-    // Khởi tạo an toàn sau khi runtime sẵn sàng; nếu tên class/selector không khớp bản app thì bỏ qua không làm văng
-    (void)bgSafeBlockVoidSelector;
 }

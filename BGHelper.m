@@ -1,9 +1,10 @@
 #import "BGHelper.h"
 #import <objc/runtime.h>
+#import <QuartzCore/QuartzCore.h>
 
-static NSInteger const kBGChatBgTag   = 998870;
-static NSInteger const kBGInboxBgTag  = 998880;
-static NSInteger const kBGGlassNavTag = 998890;
+static NSInteger const kBGChatBgTag     = 998870;
+static NSInteger const kBGInboxBgTag    = 998880;
+static NSInteger const kBGLiquidBarTag  = 998895;
 static NSString * const kBGImageFileName = @"messenger_bg_custom.jpg";
 
 static NSString * const kBGKeyShowInbox      = @"BG_ShowOnInboxEnabled";
@@ -163,33 +164,61 @@ static NSString * const kBGKeyAntiSeen       = @"BG_AntiSeenEnabled";
     }
 }
 
+- (void)applyLiquidGlassToBarView:(UIView *)barView isStory:(BOOL)isStory {
+    if (!_liquidGlassNavEnabled || !barView || barView.bounds.size.width < 120 || barView.bounds.size.height < 28) return;
+
+    barView.backgroundColor = [UIColor clearColor];
+    barView.opaque = NO;
+
+    UIView *existing = [barView viewWithTag:kBGLiquidBarTag];
+    CGFloat glassAlpha = isStory ? 0.35f : 0.72f;
+    CGFloat tintAlpha  = isStory ? 0.04f : 0.10f;
+    CGFloat borderAlpha = isStory ? 0.18f : 0.32f;
+
+    if (!existing) {
+        UIView *glassContainer = [[UIView alloc] initWithFrame:barView.bounds];
+        glassContainer.tag = kBGLiquidBarTag;
+        glassContainer.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        glassContainer.userInteractionEnabled = NO;
+        glassContainer.backgroundColor = [UIColor colorWithWhite:1.0f alpha:tintAlpha];
+        glassContainer.layer.cornerRadius = isStory ? 18.0f : 14.0f;
+        glassContainer.layer.masksToBounds = YES;
+        glassContainer.layer.borderWidth = 0.75f;
+        glassContainer.layer.borderColor = [UIColor colorWithWhite:1.0f alpha:borderAlpha].CGColor;
+
+        UIBlurEffectStyle style = isStory ? UIBlurEffectStyleSystemUltraThinMaterial : UIBlurEffectStyleSystemThinMaterial;
+        UIBlurEffect *blur = [UIBlurEffect effectWithStyle:style];
+        UIVisualEffectView *blurView = [[UIVisualEffectView alloc] initWithEffect:blur];
+        blurView.frame = glassContainer.bounds;
+        blurView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        blurView.alpha = glassAlpha;
+
+        [glassContainer addSubview:blurView];
+        [barView insertSubview:glassContainer atIndex:0];
+    } else {
+        existing.frame = barView.bounds;
+        existing.backgroundColor = [UIColor colorWithWhite:1.0f alpha:tintAlpha];
+        existing.layer.borderColor = [UIColor colorWithWhite:1.0f alpha:borderAlpha].CGColor;
+        [barView sendSubviewToBack:existing];
+    }
+}
+
 - (void)applyLiquidGlassNavIfAvailable:(UIViewController *)vc {
-    if (!_liquidGlassNavEnabled || !vc.navigationController) return;
-    Class glassEffectCls = NSClassFromString(@"UIGlassEffect");
-    Class glassEffectViewCls = NSClassFromString(@"UIVisualEffectView");
-    if (!glassEffectCls || !glassEffectViewCls) return;
+    if (!_liquidGlassNavEnabled || !vc) return;
+    NSString *cls = NSStringFromClass([vc class]);
+    BOOL isStory = ([cls containsString:@"Story"] || [cls containsString:@"Montage"]);
 
-    UINavigationBar *bar = vc.navigationController.navigationBar;
-    if (!bar) return;
-
-    bar.translucent = YES;
-    UINavigationBarAppearance *app = [[UINavigationBarAppearance alloc] init];
-    app.backgroundColor = [UIColor clearColor];
-    app.backgroundImage = [[UIImage alloc] init];
-    app.shadowColor = [UIColor clearColor];
-    bar.standardAppearance = app;
-    bar.scrollEdgeAppearance = app;
-
-    if (![bar viewWithTag:kBGGlassNavTag]) {
-        id effect = [[glassEffectCls alloc] init];
-        if ([effect isKindOfClass:[UIVisualEffect class]]) {
-            UIVisualEffectView *glassView = [[glassEffectViewCls alloc] initWithEffect:(UIVisualEffect *)effect];
-            glassView.tag = kBGGlassNavTag;
-            glassView.frame = bar.bounds;
-            glassView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-            glassView.userInteractionEnabled = NO;
-            [bar insertSubview:glassView atIndex:0];
-        }
+    if (vc.navigationController && vc.navigationController.navigationBar) {
+        UINavigationBar *bar = vc.navigationController.navigationBar;
+        bar.translucent = YES;
+        UINavigationBarAppearance *app = [[UINavigationBarAppearance alloc] init];
+        app.backgroundColor = [UIColor clearColor];
+        app.backgroundImage = [[UIImage alloc] init];
+        app.shadowColor = [UIColor clearColor];
+        bar.standardAppearance = app;
+        bar.scrollEdgeAppearance = app;
+        bar.compactAppearance = app;
+        [self applyLiquidGlassToBarView:bar isStory:isStory];
     }
 }
 
@@ -203,7 +232,6 @@ static NSString * const kBGKeyAntiSeen       = @"BG_AntiSeenEnabled";
         const char *imgName = images[i];
         if (!imgName) continue;
         NSString *imgStr = [NSString stringWithUTF8String:imgName];
-        // Chỉ quét binary chính và các framework của app/Meta cho nhanh
         if ([imgStr containsString:@"/System/Library/"] || [imgStr containsString:@"/usr/lib/"]) {
             continue;
         }
@@ -254,7 +282,7 @@ static NSString * const kBGKeyAntiSeen       = @"BG_AntiSeenEnabled";
     if (!host) return;
 
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Messenger BG Plus (Đức Duy)"
-                                                                    message:@"Nền, sticker, bong bóng & quyền riêng tư"
+                                                                    message:@"Nền, sticker, bong bóng & Liquid Glass"
                                                              preferredStyle:UIAlertControllerStyleActionSheet];
 
     [sheet addAction:[UIAlertAction actionWithTitle:@"Chọn ảnh nền từ thư viện"
@@ -263,31 +291,7 @@ static NSString * const kBGKeyAntiSeen       = @"BG_AntiSeenEnabled";
         [self presentImagePickerFrom:host];
     }]];
 
-    [sheet addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"Chống xem ảnh 1 lần: %@", [self stateLabel:_antiViewOnceEnabled]]
-                                             style:UIAlertActionStyleDefault
-                                           handler:^(__unused UIAlertAction *a) {
-        self.antiViewOnceEnabled = !self.antiViewOnceEnabled;
-    }]];
-
-    [sheet addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"Chống thu hồi tin nhắn: %@", [self stateLabel:_antiUnsendEnabled]]
-                                             style:UIAlertActionStyleDefault
-                                           handler:^(__unused UIAlertAction *a) {
-        self.antiUnsendEnabled = !self.antiUnsendEnabled;
-    }]];
-
-    [sheet addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"Tắt trạng thái Đang gõ: %@", [self stateLabel:_disableTypingIndicatorEnabled]]
-                                             style:UIAlertActionStyleDefault
-                                           handler:^(__unused UIAlertAction *a) {
-        self.disableTypingIndicatorEnabled = !self.disableTypingIndicatorEnabled;
-    }]];
-
-    [sheet addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"Tắt báo Đã xem: %@", [self stateLabel:_antiSeenEnabled]]
-                                             style:UIAlertActionStyleDefault
-                                           handler:^(__unused UIAlertAction *a) {
-        self.antiSeenEnabled = !self.antiSeenEnabled;
-    }]];
-
-    [sheet addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"Điều hướng Liquid Glass: %@", [self stateLabel:_liquidGlassNavEnabled]]
+    [sheet addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"Liquid Glass điều hướng: %@", [self stateLabel:_liquidGlassNavEnabled]]
                                              style:UIAlertActionStyleDefault
                                            handler:^(__unused UIAlertAction *a) {
         self.liquidGlassNavEnabled = !self.liquidGlassNavEnabled;
@@ -298,6 +302,7 @@ static NSString * const kBGKeyAntiSeen       = @"BG_AntiSeenEnabled";
                                              style:UIAlertActionStyleDefault
                                            handler:^(__unused UIAlertAction *a) {
         self.transparentStickerAndInputEnabled = !self.transparentStickerAndInputEnabled;
+        [self refreshVisibleBackgrounds];
     }]];
 
     [sheet addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"Nền ở hộp thoại: %@", [self stateLabel:_showOnInboxEnabled]]

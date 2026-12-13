@@ -165,7 +165,6 @@ static NSString * const kBGKeyAntiSeen       = @"BG_AntiSeenEnabled";
 
 - (void)applyLiquidGlassNavIfAvailable:(UIViewController *)vc {
     if (!_liquidGlassNavEnabled || !vc.navigationController) return;
-    // Chỉ chạy trên iOS có hỗ trợ UIGlassEffect (iOS 26+); iOS cũ tự bỏ qua an toàn
     Class glassEffectCls = NSClassFromString(@"UIGlassEffect");
     Class glassEffectViewCls = NSClassFromString(@"UIVisualEffectView");
     if (!glassEffectCls || !glassEffectViewCls) return;
@@ -175,7 +174,9 @@ static NSString * const kBGKeyAntiSeen       = @"BG_AntiSeenEnabled";
 
     bar.translucent = YES;
     UINavigationBarAppearance *app = [[UINavigationBarAppearance alloc] init];
-    [app configureTransparentBackground];
+    app.backgroundColor = [UIColor clearColor];
+    app.backgroundImage = [[UIImage alloc] init];
+    app.shadowColor = [UIColor clearColor];
     bar.standardAppearance = app;
     bar.scrollEdgeAppearance = app;
 

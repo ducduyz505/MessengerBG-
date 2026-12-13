@@ -6,6 +6,8 @@
 @property (nonatomic, assign) BOOL transparentStickerAndInputEnabled;
 @property (nonatomic, assign) BOOL styledChatBubblesEnabled;
 @property (nonatomic, assign) CGFloat bubbleAlpha;
+@property (nonatomic, assign) CGFloat backgroundSharpness;
+@property (nonatomic, assign) CGFloat backgroundDimness;
 
 @property (nonatomic, assign) BOOL antiViewOnceEnabled;
 @property (nonatomic, assign) BOOL antiUnsendEnabled;

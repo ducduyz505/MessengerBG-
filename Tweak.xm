@@ -67,84 +67,42 @@ static BOOL bgIsInboxScrollView(UIScrollView *sv) {
     return NO;
 }
 
-static BOOL bgIsStickerOrComposerView(UIView *view) {
+static BOOL bgIsStickerOrMediaTrayView(UIView *view) {
+    if (!view) return NO;
     NSString *cls = NSStringFromClass([view class]);
-    return ([cls containsString:@"Sticker"] ||
-            [cls containsString:@"Emoji"] ||
-            [cls containsString:@"Composer"] ||
-            [cls containsString:@"InputBar"] ||
-            [cls containsString:@"MediaTray"]);
-}
+    if ([cls containsString:@"Sticker"] ||
+        [cls containsString:@"Emoji"] ||
+        [cls containsString:@"Giphy"] ||
+        [cls containsString:@"Avatar"] ||
+        [cls containsString:@"Gif"] ||
+        [cls containsString:@"Composer"] ||
+        [cls containsString:@"InputBar"] ||
+        [cls containsString:@"MediaTray"] ||
+        [cls containsString:@"Tray"] ||
+        [cls containsString:@"Picker"] ||
+        [cls containsString:@"Drawer"] ||
+        [cls containsString:@"Sheet"]) {
+        return YES;
+    }
 
-static BOOL bgIsInsideMessageCell(UIView *view) {
+    // Kiểm tra các khung/sheet nổi ở nửa dưới màn hình (GIPHY / Avatar / Nhãn dán AI)
     UIResponder *r = view;
     while (r) {
-        if ([r isKindOfClass:[UICollectionViewCell class]] || [r isKindOfClass:[UITableViewCell class]]) {
-            return YES;
+        if ([r isKindOfClass:[UIViewController class]]) {
+            NSString *vcCls = NSStringFromClass([r class]);
+            if ([vcCls containsString:@"Sticker"] ||
+                [vcCls containsString:@"Avatar"] ||
+                [vcCls containsString:@"Giphy"] ||
+                [vcCls containsString:@"Gif"] ||
+                [vcCls containsString:@"Tray"] ||
+                [vcCls containsString:@"Picker"]) {
+                return YES;
+            }
         }
         r = [r nextResponder];
     }
     return NO;
 }
-
-static BOOL bgIsBottomTabBarView(UIView *view) {
-    if (!view || !view.superview || bgIsInsideMessageCell(view)) return NO;
-    if ([view isKindOfClass:[UITabBar class]]) return YES;
-
-    CGFloat w = view.bounds.size.width;
-    CGFloat h = view.bounds.size.height;
-    CGFloat superH = view.superview.bounds.size.height;
-    if (w < 240 || h < 42 || h > 125 || superH < 450) return NO;
-
-    BOOL nearBottom = (CGRectGetMaxY(view.frame) >= superH - 60.0f);
-    if (!nearBottom) return NO;
-
-    NSString *cls = NSStringFromClass([view class]);
-    if ([cls containsString:@"TabBar"] ||
-        [cls containsString:@"BottomBar"] ||
-        [cls containsString:@"MainTab"]) {
-        return YES;
-    }
-
-    NSUInteger buttonLikeCount = 0;
-    for (UIView *sub in view.subviews) {
-        if ([sub isKindOfClass:[UIControl class]] || [NSStringFromClass([sub class]) containsString:@"Tab"]) {
-            buttonLikeCount++;
-        }
-    }
-    return (buttonLikeCount >= 2);
-}
-
-static BOOL bgIsTargetBarForLiquidGlass(UIView *view, BOOL *outIsStory) {
-    if (!view || !view.superview || bgIsInsideMessageCell(view)) return NO;
-    CGFloat w = view.bounds.size.width;
-    CGFloat h = view.bounds.size.height;
-    CGFloat superH = view.superview.bounds.size.height;
-    if (w < 240 || h < 36 || h > 95 || superH < 500) return NO;
-
-    NSString *cls = NSStringFromClass([view class]);
-    BOOL isStoryView = ([cls containsString:@"Story"] || [cls containsString:@"Montage"]);
-
-    // Chỉ bắt các thanh bar rõ ràng (header/top bar/nav bar/story bar), bỏ qua mọi view linh tinh trong luồng chat
-    BOOL explicitBarClass = ([cls containsString:@"NavigationBar"] ||
-                             [cls containsString:@"TopBar"] ||
-                             [cls containsString:@"HeaderView"] ||
-                             isStoryView);
-    if (!explicitBarClass) return NO;
-
-    BOOL nearTop = (CGRectGetMinY(view.frame) <= 130.0f);
-    if (!nearTop && !isStoryView) return NO;
-
-    if (outIsStory) *outIsStory = isStoryView;
-    return YES;
-}
-
-%hook UIViewController
-- (void)viewWillAppear:(BOOL)animated {
-    %orig;
-    [[BGHelper sharedInstance] applyLiquidGlassNavIfAvailable:self];
-}
-%end
 
 %hook UITableView
 - (void)layoutSubviews {
@@ -164,7 +122,7 @@ static BOOL bgIsTargetBarForLiquidGlass(UIView *view, BOOL *outIsStory) {
         if (@available(iOS 13.0, *)) {
             [bgButton setImage:[UIImage systemImageNamed:@"photo.on.rectangle.angled"] forState:UIControlStateNormal];
         }
-        [bgButton setTitle:@"  Messenger BG Plus (Đức Duy)" forState:UIControlStateNormal];
+        [bgButton setTitle:@"  Messenger BG Plus v2.0 (Đức Duy)" forState:UIControlStateNormal];
         bgButton.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
         bgButton.tintColor = [UIColor systemBlueColor];
 
@@ -182,6 +140,12 @@ static BOOL bgIsTargetBarForLiquidGlass(UIView *view, BOOL *outIsStory) {
             targetContainer.backgroundColor = [UIColor clearColor];
         }
         [[BGHelper sharedInstance] applyBackgroundToInboxView:targetContainer];
+    } else if ([[BGHelper sharedInstance] hasCustomBackground] &&
+               [[BGHelper sharedInstance] transparentStickerAndInputEnabled] &&
+               bgIsStickerOrMediaTrayView(self)) {
+        self.backgroundColor = [UIColor clearColor];
+        self.backgroundView = nil;
+        self.opaque = NO;
     }
 }
 %end
@@ -209,6 +173,12 @@ static BOOL bgIsTargetBarForLiquidGlass(UIView *view, BOOL *outIsStory) {
             targetContainer.backgroundColor = [UIColor clearColor];
         }
         [[BGHelper sharedInstance] applyBackgroundToInboxView:targetContainer];
+    } else if ([[BGHelper sharedInstance] hasCustomBackground] &&
+               [[BGHelper sharedInstance] transparentStickerAndInputEnabled] &&
+               bgIsStickerOrMediaTrayView(self)) {
+        self.backgroundColor = [UIColor clearColor];
+        self.backgroundView = nil;
+        self.opaque = NO;
     }
 }
 %end
@@ -226,6 +196,9 @@ static BOOL bgIsTargetBarForLiquidGlass(UIView *view, BOOL *outIsStory) {
         } else if (bgIsInboxScrollView(cv) && [[BGHelper sharedInstance] showOnInboxEnabled]) {
             self.backgroundColor = [UIColor clearColor];
             self.contentView.backgroundColor = [UIColor clearColor];
+        } else if ([[BGHelper sharedInstance] transparentStickerAndInputEnabled] && bgIsStickerOrMediaTrayView(cv)) {
+            self.backgroundColor = [UIColor clearColor];
+            self.contentView.backgroundColor = [UIColor clearColor];
         }
     }
 }
@@ -235,22 +208,11 @@ static BOOL bgIsTargetBarForLiquidGlass(UIView *view, BOOL *outIsStory) {
 - (void)layoutSubviews {
     %orig;
     if (!self.window) return;
-
     if ([[BGHelper sharedInstance] hasCustomBackground] &&
         [[BGHelper sharedInstance] transparentStickerAndInputEnabled] &&
-        bgIsStickerOrComposerView(self)) {
+        bgIsStickerOrMediaTrayView(self)) {
         self.backgroundColor = [UIColor clearColor];
         self.opaque = NO;
-    }
-
-    if (bgIsBottomTabBarView(self)) {
-        [[BGHelper sharedInstance] applyLiquidGlassToBottomTabBar:self];
-        return;
-    }
-
-    BOOL isStory = NO;
-    if (bgIsTargetBarForLiquidGlass(self, &isStory)) {
-        [[BGHelper sharedInstance] applyLiquidGlassToBarView:self isStory:isStory];
     }
 }
 
@@ -259,7 +221,7 @@ static BOOL bgIsTargetBarForLiquidGlass(UIView *view, BOOL *outIsStory) {
     if (!self.window) return;
     if ([[BGHelper sharedInstance] hasCustomBackground] &&
         [[BGHelper sharedInstance] transparentStickerAndInputEnabled] &&
-        bgIsStickerOrComposerView(self)) {
+        bgIsStickerOrMediaTrayView(self)) {
         self.backgroundColor = [UIColor clearColor];
         self.opaque = NO;
     }

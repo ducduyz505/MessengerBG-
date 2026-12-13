@@ -1,41 +1,26 @@
 #import <UIKit/UIKit.h>
-#import <PhotosUI/PhotosUI.h>
 
-NS_ASSUME_NONNULL_BEGIN
+@interface BGHelper : NSObject
 
-@interface BGHelper : NSObject <PHPickerViewControllerDelegate>
+@property (nonatomic, assign) BOOL showOnInboxEnabled;
+@property (nonatomic, assign) BOOL transparentStickerAndInputEnabled;
+@property (nonatomic, assign) BOOL styledChatBubblesEnabled;
+@property (nonatomic, assign) CGFloat bubbleAlpha;
+
+@property (nonatomic, assign) BOOL antiViewOnceEnabled;
+@property (nonatomic, assign) BOOL antiUnsendEnabled;
+@property (nonatomic, assign) BOOL liquidGlassNavEnabled;
+@property (nonatomic, assign) BOOL disableTypingIndicatorEnabled;
+@property (nonatomic, assign) BOOL antiSeenEnabled;
 
 + (instancetype)sharedInstance;
-
-// Đường dẫn file & thư mục chuẩn
-- (NSString *)documentsDirectory;
-- (NSString *)pathInDocuments:(NSString *)fileName;
-- (NSString *)pathInSubfolder:(NSString *)folderName fileName:(NSString *)fileName;
-- (NSString *)savedImagePath;
-
-// Cấu hình
 - (BOOL)hasCustomBackground;
-- (BOOL)showOnInboxEnabled;
-- (BOOL)clearStickerTrayEnabled;
-- (BOOL)showStartupToastEnabled;
-- (CGFloat)dimAlpha;
-- (CGFloat)clarityValue;
-- (CGFloat)blurAlpha;
-- (NSString *)qualityDescriptionForClarity:(CGFloat)clarity;
-
-// Hiển thị & xử lý giao diện
-- (void)showStartupToast;
-- (void)dismissStartupToast;
-- (void)applyBackgroundToChatView:(UIView *)chatContainer;
-- (void)applyBackgroundToInboxView:(UIView *)inboxContainer;
-- (void)applyTransparentStickerTrayInView:(UIView *)root;
-- (void)fixChatBubblesInView:(UIView *)root;
-- (void)refreshAllBackgrounds;
-- (void)resetAllSettings;
-
-// Mở menu Messenger BG Plus
+- (UIImage *)currentBackgroundImage;
+- (void)applyBackgroundToChatView:(UIView *)containerView;
+- (void)applyBackgroundToInboxView:(UIView *)containerView;
+- (void)styleChatBubblesInView:(UIView *)rootView;
+- (void)applyLiquidGlassNavIfAvailable:(UIViewController *)vc;
 - (void)showSettingsMenu;
+- (void)showStartupToast;
 
 @end
-
-NS_ASSUME_NONNULL_END

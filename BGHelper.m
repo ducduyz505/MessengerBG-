@@ -194,22 +194,38 @@ static NSString * const kBGKeyAntiSeen       = @"BG_AntiSeenEnabled";
 }
 
 - (NSString *)dumpPrivacyCandidates {
-    unsigned int count = 0;
-    const char **classes = objc_copyClassNamesForImage(NULL, &count);
+    unsigned int imgCount = 0;
+    const char **images = objc_copyImageNames(&imgCount);
     NSMutableArray<NSString *> *found = [NSMutableArray array];
     NSArray<NSString *> *keywords = @[@"ephemeral", @"once", @"unsend", @"recall", @"typing", @"composing", @"seen", @"receipt", @"read"];
 
-    for (unsigned int i = 0; i < count && found.count < 40; i++) {
-        NSString *clsName = [NSString stringWithUTF8String:classes[i]];
-        NSString *lower = [clsName lowercaseString];
-        for (NSString *kw in keywords) {
-            if ([lower containsString:kw]) {
-                [found addObject:clsName];
-                break;
+    for (unsigned int i = 0; i < imgCount && found.count < 40; i++) {
+        const char *imgName = images[i];
+        if (!imgName) continue;
+        NSString *imgStr = [NSString stringWithUTF8String:imgName];
+        // Chỉ quét binary chính và các framework của app/Meta cho nhanh
+        if ([imgStr containsString:@"/System/Library/"] || [imgStr containsString:@"/usr/lib/"]) {
+            continue;
+        }
+
+        unsigned int clsCount = 0;
+        const char **classes = objc_copyClassNamesForImage(imgName, &clsCount);
+        if (!classes) continue;
+
+        for (unsigned int j = 0; j < clsCount && found.count < 40; j++) {
+            NSString *clsName = [NSString stringWithUTF8String:classes[j]];
+            NSString *lower = [clsName lowercaseString];
+            for (NSString *kw in keywords) {
+                if ([lower containsString:kw]) {
+                    [found addObject:clsName];
+                    break;
+                }
             }
         }
+        free(classes);
     }
-    if (classes) free(classes);
+    if (images) free(images);
+
     return found.count ? [found componentsJoinedByString:@"\n"] : @"Khong tim thay ten class khop tu khoa.";
 }
 

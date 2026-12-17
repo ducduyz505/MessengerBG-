@@ -30,22 +30,9 @@ static NSString * const kBGTikTokURL =
 
 #pragma mark - PREMIUM BLACK DESIGN SYSTEM
 
-static UIColor *BGBlack(void) {
-    return [UIColor colorWithRed:0.025 green:0.025 blue:0.035 alpha:1.0];
-}
-
 static UIColor *BGCard(void) {
     return [UIColor colorWithRed:0.075 green:0.075 blue:0.09 alpha:1.0];
 }
-
-static UIColor *BGCardSecondary(void) {
-    return [UIColor colorWithWhite:0.13 alpha:1.0];
-}
-
-static UIColor *BGAccent(void) {
-    return [UIColor colorWithWhite:0.90 alpha:1.0];
-}
-
 static UIColor *BGMuted(void) {
     return [UIColor colorWithWhite:0.58 alpha:1.0];
 }
@@ -65,15 +52,6 @@ static UILabel *BGCreateLabel(NSString *text,
     label.numberOfLines = 0;
     return label;
 }
-
-static void BGStyleCard(UIView *view) {
-    view.backgroundColor = BGCard();
-    view.layer.cornerRadius = 18.0;
-    view.layer.borderWidth = 1.0;
-    view.layer.borderColor = BGBorder().CGColor;
-    view.clipsToBounds = YES;
-}
-
 @implementation BGHelper {
     UIImage *_cachedBGImage;
 }

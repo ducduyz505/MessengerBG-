@@ -97,36 +97,16 @@ static UICollectionView *BGFindCollectionView(UIView *root) {
 
 #pragma mark - Settings Button
 
-static void BGOpenSettingsMenu(id sender) {
-    UIViewController *presenter = nil;
-
-    if ([sender isKindOfClass:UIView.class]) {
-        UIView *view = (UIView *)sender;
-        UIResponder *responder = view;
-
-        while (responder) {
-            if ([responder isKindOfClass:UIViewController.class]) {
-                presenter = (UIViewController *)responder;
-                break;
-            }
-            responder = responder.nextResponder;
-        }
-    }
-
-    if (!presenter) return;
-
-    [[BGHelper sharedInstance] showSettingsMenu];
-}
-
-static void BGAddButtonToHeader(UIView *header, UIViewController *vc) {
-    if (!header || [header viewWithTag:BGSettingsButtonTag]) return;
+static void BGAddButton(UIView *container) {
+    if (!container) return;
+    if ([container viewWithTag:BGSettingsButtonTag]) return;
 
     UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
 
     button.tag = BGSettingsButtonTag;
     button.frame = CGRectMake(
         16, 12,
-        MAX(0, header.bounds.size.width - 32),
+        MAX(0, container.bounds.size.width - 32),
         52
     );
 
@@ -159,11 +139,7 @@ static void BGAddButtonToHeader(UIView *header, UIViewController *vc) {
                action:@selector(showSettingsMenu)
      forControlEvents:UIControlEventTouchUpInside];
 
-    [header addSubview:button];
-
-    CGRect frame = header.frame;
-    frame.size.height = MAX(frame.size.height, 76);
-    header.frame = frame;
+    [container addSubview:button];
 }
 
 static void BGAddSettingsButton(UIViewController *vc) {
@@ -182,55 +158,39 @@ static void BGAddSettingsButton(UIViewController *vc) {
                 )];
         }
 
-        BGAddButtonToHeader(header, vc);
+        if (![header viewWithTag:BGSettingsButtonTag]) {
+            BGAddButton(header);
 
-        table.tableHeaderView = header;
+            CGRect frame = header.frame;
+            frame.size.height = MAX(frame.size.height, 76);
+            header.frame = frame;
+
+            table.tableHeaderView = header;
+        }
+
         return;
     }
 
     UICollectionView *collection = BGFindCollectionView(vc.view);
 
     if (collection) {
-        if ([collection viewWithTag:BGSettingsButtonTag]) return;
+        BGAddButton(vc.view);
+        UIButton *button = (UIButton *)
+            [vc.view viewWithTag:BGSettingsButtonTag];
 
-        UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
-
-        button.tag = BGSettingsButtonTag;
-        button.frame = CGRectMake(
-            16, 100,
-            MAX(0, collection.bounds.size.width - 32),
-            52
-        );
-
-        button.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-        button.backgroundColor =
-            [UIColor colorWithRed:0.075
-                            green:0.075
-                             blue:0.095
-                            alpha:1.0];
-
-        button.layer.cornerRadius = 15;
-
-        [button setTitle:@"⚙ Messenger BG Plus"
-                forState:UIControlStateNormal];
-
-        [button setTitleColor:UIColor.whiteColor
-                     forState:UIControlStateNormal];
-
-        button.titleLabel.font =
-            [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
-
-        [button addTarget:[BGHelper sharedInstance]
-                   action:@selector(showSettingsMenu)
-         forControlEvents:UIControlEventTouchUpInside];
-
-        [vc.view addSubview:button];
+        if (button) {
+            button.frame = CGRectMake(
+                16, 100,
+                MAX(0, vc.view.bounds.size.width - 32),
+                52
+            );
+        }
     }
 }
 
 #pragma mark - Recursive View Scanner
 
-static void BGScanViews(UIView *root, BOOL isChat, BOOL isInbox) {
+static void BGScanViews(UIView *root) {
     if (!root) return;
 
     BGHelper *helper = [BGHelper sharedInstance];
@@ -251,7 +211,7 @@ static void BGScanViews(UIView *root, BOOL isChat, BOOL isInbox) {
     }
 
     for (UIView *child in root.subviews) {
-        BGScanViews(child, isChat, isInbox);
+        BGScanViews(child);
     }
 }
 
@@ -279,8 +239,7 @@ static void BGRefreshController(UIViewController *vc) {
         [helper applyBackgroundToInboxView:root];
     }
 
-    BGScanViews(root, isChat, isInbox);
-
+    BGScanViews(root);
     BGAddSettingsButton(vc);
 
     if (helper.liquidGlassNavEnabled) {

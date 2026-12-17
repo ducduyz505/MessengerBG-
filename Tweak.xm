@@ -6,6 +6,7 @@
 #pragma mark - Configuration
 
 static NSInteger const BGSettingsButtonTag = 998899;
+
 #pragma mark - Class Detection
 
 static NSString *BGClassName(id object) {
@@ -24,7 +25,8 @@ static BOOL BGIsSettingsController(UIViewController *vc) {
     NSString *name = BGClassName(vc);
 
     return BGContainsAny(name, @[
-        @"setting", @"profile", @"metatab", @"account"
+        @"setting", @"profile", @"metatab",
+        @"account", @"menu", @"more"
     ]);
 }
 
@@ -54,43 +56,70 @@ static BOOL BGIsInputTray(UIView *view) {
 }
 
 static BOOL BGIsNavigationBar(UIView *view) {
-    NSString *name = BGClassName(view);
-
-    return [name containsString:@"navigationbar"];
+    return [BGClassName(view) containsString:@"navigationbar"];
 }
 
 static BOOL BGIsTabBar(UIView *view) {
-    NSString *name = BGClassName(view);
+    return [BGClassName(view) containsString:@"tabbar"];
+}
 
-    return [name containsString:@"tabbar"];
+#pragma mark - Recursive View Search
+
+static UITableView *BGFindTableView(UIView *root) {
+    if (!root) return nil;
+
+    if ([root isKindOfClass:UITableView.class]) {
+        return (UITableView *)root;
+    }
+
+    for (UIView *child in root.subviews) {
+        UITableView *found = BGFindTableView(child);
+        if (found) return found;
+    }
+
+    return nil;
+}
+
+static UICollectionView *BGFindCollectionView(UIView *root) {
+    if (!root) return nil;
+
+    if ([root isKindOfClass:UICollectionView.class]) {
+        return (UICollectionView *)root;
+    }
+
+    for (UIView *child in root.subviews) {
+        UICollectionView *found = BGFindCollectionView(child);
+        if (found) return found;
+    }
+
+    return nil;
 }
 
 #pragma mark - Settings Button
 
-static void BGAddSettingsButton(UIViewController *vc) {
-    if (!BGIsSettingsController(vc)) return;
+static void BGOpenSettingsMenu(id sender) {
+    UIViewController *presenter = nil;
 
-    UITableView *table = nil;
+    if ([sender isKindOfClass:UIView.class]) {
+        UIView *view = (UIView *)sender;
+        UIResponder *responder = view;
 
-    for (UIView *view in vc.view.subviews) {
-        if ([view isKindOfClass:UITableView.class]) {
-            table = (UITableView *)view;
-            break;
+        while (responder) {
+            if ([responder isKindOfClass:UIViewController.class]) {
+                presenter = (UIViewController *)responder;
+                break;
+            }
+            responder = responder.nextResponder;
         }
     }
 
-    if (!table) return;
+    if (!presenter) return;
 
-    UIView *header = table.tableHeaderView;
+    [[BGHelper sharedInstance] showSettingsMenu];
+}
 
-    if (!header) {
-        header = [[UIView alloc]
-            initWithFrame:CGRectMake(0, 0, table.bounds.size.width, 76)];
-
-        table.tableHeaderView = header;
-    }
-
-    if ([header viewWithTag:BGSettingsButtonTag]) return;
+static void BGAddButtonToHeader(UIView *header, UIViewController *vc) {
+    if (!header || [header viewWithTag:BGSettingsButtonTag]) return;
 
     UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
 
@@ -102,15 +131,21 @@ static void BGAddSettingsButton(UIViewController *vc) {
     );
 
     button.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+
     button.backgroundColor =
-        [UIColor colorWithRed:0.075 green:0.075 blue:0.095 alpha:1.0];
+        [UIColor colorWithRed:0.075
+                        green:0.075
+                         blue:0.095
+                        alpha:1.0];
 
     button.layer.cornerRadius = 15;
     button.layer.borderWidth = 1;
     button.layer.borderColor =
         [UIColor colorWithWhite:1 alpha:0.08].CGColor;
 
-    [button setTitle:@"  Messenger BG Plus" forState:UIControlStateNormal];
+    [button setTitle:@"  ⚙ Messenger BG Plus"
+            forState:UIControlStateNormal];
+
     [button setTitleColor:UIColor.whiteColor
                  forState:UIControlStateNormal];
 
@@ -129,8 +164,68 @@ static void BGAddSettingsButton(UIViewController *vc) {
     CGRect frame = header.frame;
     frame.size.height = MAX(frame.size.height, 76);
     header.frame = frame;
+}
 
-    table.tableHeaderView = header;
+static void BGAddSettingsButton(UIViewController *vc) {
+    if (!vc || !vc.isViewLoaded || !vc.view.window) return;
+    if (!BGIsSettingsController(vc)) return;
+
+    UITableView *table = BGFindTableView(vc.view);
+
+    if (table) {
+        UIView *header = table.tableHeaderView;
+
+        if (!header) {
+            header = [[UIView alloc]
+                initWithFrame:CGRectMake(
+                    0, 0, table.bounds.size.width, 76
+                )];
+        }
+
+        BGAddButtonToHeader(header, vc);
+
+        table.tableHeaderView = header;
+        return;
+    }
+
+    UICollectionView *collection = BGFindCollectionView(vc.view);
+
+    if (collection) {
+        if ([collection viewWithTag:BGSettingsButtonTag]) return;
+
+        UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+
+        button.tag = BGSettingsButtonTag;
+        button.frame = CGRectMake(
+            16, 100,
+            MAX(0, collection.bounds.size.width - 32),
+            52
+        );
+
+        button.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+        button.backgroundColor =
+            [UIColor colorWithRed:0.075
+                            green:0.075
+                             blue:0.095
+                            alpha:1.0];
+
+        button.layer.cornerRadius = 15;
+
+        [button setTitle:@"⚙ Messenger BG Plus"
+                forState:UIControlStateNormal];
+
+        [button setTitleColor:UIColor.whiteColor
+                     forState:UIControlStateNormal];
+
+        button.titleLabel.font =
+            [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
+
+        [button addTarget:[BGHelper sharedInstance]
+                   action:@selector(showSettingsMenu)
+         forControlEvents:UIControlEventTouchUpInside];
+
+        [vc.view addSubview:button];
+    }
 }
 
 #pragma mark - Recursive View Scanner
@@ -140,7 +235,6 @@ static void BGScanViews(UIView *root, BOOL isChat, BOOL isInbox) {
 
     BGHelper *helper = [BGHelper sharedInstance];
 
-    // Transparent sticker and input tray
     if (helper.transparentStickerAndInputEnabled &&
         BGIsInputTray(root)) {
 
@@ -148,17 +242,14 @@ static void BGScanViews(UIView *root, BOOL isChat, BOOL isInbox) {
         root.opaque = NO;
     }
 
-    // Liquid Glass navigation bar
     if (helper.liquidGlassNavEnabled && BGIsNavigationBar(root)) {
         [helper applyLiquidGlassToBarView:root isStory:NO];
     }
 
-    // Liquid Glass bottom tab bar
     if (helper.liquidGlassNavEnabled && BGIsTabBar(root)) {
         [helper applyLiquidGlassToBottomTabBar:root];
     }
 
-    // Scan child views
     for (UIView *child in root.subviews) {
         BGScanViews(child, isChat, isInbox);
     }
@@ -176,7 +267,6 @@ static void BGRefreshController(UIViewController *vc) {
     BOOL isChat = BGIsChatController(vc);
     BOOL isInbox = BGIsInboxController(vc);
 
-    // Chat background and bubbles
     if (isChat) {
         [helper applyBackgroundToChatView:root];
 
@@ -185,18 +275,14 @@ static void BGRefreshController(UIViewController *vc) {
         }
     }
 
-    // Inbox background
     if (isInbox && helper.showOnInboxEnabled) {
         [helper applyBackgroundToInboxView:root];
     }
 
-    // Scan interface components
     BGScanViews(root, isChat, isInbox);
 
-    // Settings entry
     BGAddSettingsButton(vc);
 
-    // Navigation glass
     if (helper.liquidGlassNavEnabled) {
         [helper applyLiquidGlassNavIfAvailable:vc];
     }
@@ -208,13 +294,11 @@ static void BGRefreshController(UIViewController *vc) {
 
 - (void)viewDidAppear:(BOOL)animated {
     %orig;
-
     BGRefreshController(self);
 }
 
 - (void)viewDidLayoutSubviews {
     %orig;
-
     BGRefreshController(self);
 }
 

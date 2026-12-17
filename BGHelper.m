@@ -408,3 +408,289 @@ static void BGStyleCard(UIView *view) {
 - (void)applyLiquidGlassNavIfAvailable:(UIViewController *)vc {
     (void)vc;
 }
+
+#pragma mark - Image Picker
+
+- (UIViewController *)bgTopViewController {
+    UIWindow *window = nil;
+
+    if (@available(iOS 13.0, *)) {
+        for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+            if (![scene isKindOfClass:UIWindowScene.class]) continue;
+
+            UIWindowScene *windowScene = (UIWindowScene *)scene;
+
+            for (UIWindow *candidate in windowScene.windows) {
+                if (candidate.isKeyWindow) {
+                    window = candidate;
+                    break;
+                }
+            }
+
+            if (window) break;
+        }
+    }
+
+    if (!window) return nil;
+
+    UIViewController *vc = window.rootViewController;
+
+    while (vc.presentedViewController) {
+        vc = vc.presentedViewController;
+    }
+
+    return vc;
+}
+
+- (void)presentImagePickerFrom:(UIViewController *)presenter {
+    if (!presenter) return;
+
+    if (![UIImagePickerController isSourceTypeAvailable:
+          UIImagePickerControllerSourceTypePhotoLibrary]) {
+        return;
+    }
+
+    UIImagePickerController *picker =
+        [[UIImagePickerController alloc] init];
+
+    picker.sourceType =
+        UIImagePickerControllerSourceTypePhotoLibrary;
+
+    picker.delegate = (id)self;
+    picker.allowsEditing = YES;
+
+    [presenter presentViewController:picker
+                            animated:YES
+                          completion:nil];
+}
+
+- (void)imagePickerController:(UIImagePickerController *)picker
+didFinishPickingMediaWithInfo:(NSDictionary<UIImagePickerControllerInfoKey,id> *)info {
+
+    UIImage *image =
+        info[UIImagePickerControllerEditedImage];
+
+    if (!image) {
+        image = info[UIImagePickerControllerOriginalImage];
+    }
+
+    if (image) {
+        [self saveBackgroundImage:image];
+    }
+
+    [picker dismissViewControllerAnimated:YES completion:nil];
+}
+
+- (void)imagePickerControllerDidCancel:(UIImagePickerController *)picker {
+    [picker dismissViewControllerAnimated:YES completion:nil];
+}
+
+#pragma mark - Privacy Diagnostic
+
+- (NSString *)dumpPrivacyCandidates {
+    NSMutableString *output = [NSMutableString string];
+
+    unsigned int count = 0;
+    Class *classes = objc_copyClassList(&count);
+
+    [output appendString:@"Messenger Runtime Classes\n\n"];
+
+    for (unsigned int i = 0; i < count; i++) {
+        NSString *name = NSStringFromClass(classes[i]);
+
+        if ([name localizedCaseInsensitiveContainsString:@"message"] ||
+            [name localizedCaseInsensitiveContainsString:@"thread"] ||
+            [name localizedCaseInsensitiveContainsString:@"chat"]) {
+            [output appendFormat:@"%@\n", name];
+        }
+    }
+
+    free(classes);
+
+    return output;
+}
+
+#pragma mark - Premium Black Settings
+
+- (void)showSettingsMenu {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIViewController *presenter = [self bgTopViewController];
+
+        if (!presenter) return;
+
+        UIAlertController *menu =
+        [UIAlertController
+            alertControllerWithTitle:@"Messenger BG Plus"
+            message:@"PREMIUM BLACK\nDeveloped by Đức Duy"
+            preferredStyle:UIAlertControllerStyleActionSheet];
+
+        [menu addAction:[UIAlertAction
+            actionWithTitle:@"Chọn ảnh nền"
+            style:UIAlertActionStyleDefault
+            handler:^(UIAlertAction *action) {
+                [self presentImagePickerFrom:presenter];
+            }]];
+
+        [menu addAction:[UIAlertAction
+            actionWithTitle:self.showOnInboxEnabled
+                ? @"Tắt nền Inbox" : @"Bật nền Inbox"
+            style:UIAlertActionStyleDefault
+            handler:^(UIAlertAction *action) {
+                self.showOnInboxEnabled = !self.showOnInboxEnabled;
+            }]];
+
+        [menu addAction:[UIAlertAction
+            actionWithTitle:self.transparentStickerAndInputEnabled
+                ? @"Tắt trong suốt Sticker/Input"
+                : @"Bật trong suốt Sticker/Input"
+            style:UIAlertActionStyleDefault
+            handler:^(UIAlertAction *action) {
+                self.transparentStickerAndInputEnabled =
+                    !self.transparentStickerAndInputEnabled;
+            }]];
+
+        [menu addAction:[UIAlertAction
+            actionWithTitle:self.styledChatBubblesEnabled
+                ? @"Tắt tùy chỉnh bong bóng"
+                : @"Bật tùy chỉnh bong bóng"
+            style:UIAlertActionStyleDefault
+            handler:^(UIAlertAction *action) {
+                self.styledChatBubblesEnabled =
+                    !self.styledChatBubblesEnabled;
+            }]];
+
+        [menu addAction:[UIAlertAction
+            actionWithTitle:self.liquidGlassNavEnabled
+                ? @"Tắt Liquid Glass" : @"Bật Liquid Glass"
+            style:UIAlertActionStyleDefault
+            handler:^(UIAlertAction *action) {
+                self.liquidGlassNavEnabled =
+                    !self.liquidGlassNavEnabled;
+            }]];
+
+        [menu addAction:[UIAlertAction
+            actionWithTitle:@"Xóa ảnh nền"
+            style:UIAlertActionStyleDestructive
+            handler:^(UIAlertAction *action) {
+                [self clearBackgroundImage];
+            }]];
+
+        [menu addAction:[UIAlertAction
+            actionWithTitle:@"Thông tin"
+            style:UIAlertActionStyleDefault
+            handler:^(UIAlertAction *action) {
+                UIAlertController *about =
+                [UIAlertController
+                    alertControllerWithTitle:@"Messenger BG Plus"
+                    message:@"Version 2.0\nAuthor: Đức Duy"
+                    preferredStyle:UIAlertControllerStyleAlert];
+
+                [about addAction:[UIAlertAction
+                    actionWithTitle:@"Đóng"
+                    style:UIAlertActionStyleCancel
+                    handler:nil]];
+
+                [presenter presentViewController:about
+                                         animated:YES
+                                       completion:nil];
+            }]];
+
+        [menu addAction:[UIAlertAction
+            actionWithTitle:@"Đóng"
+            style:UIAlertActionStyleCancel
+            handler:nil]];
+
+        if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPad) {
+            menu.popoverPresentationController.sourceView = presenter.view;
+            menu.popoverPresentationController.sourceRect =
+                CGRectMake(CGRectGetMidX(presenter.view.bounds),
+                           CGRectGetMidY(presenter.view.bounds), 1, 1);
+        }
+
+        [presenter presentViewController:menu
+                                animated:YES
+                              completion:nil];
+    });
+}
+
+#pragma mark - Startup Toast
+
+- (void)showStartupToast {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIWindow *window = nil;
+
+        if (@available(iOS 13.0, *)) {
+            for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+                if (![scene isKindOfClass:UIWindowScene.class]) continue;
+
+                for (UIWindow *candidate in
+                     ((UIWindowScene *)scene).windows) {
+                    if (candidate.isKeyWindow) {
+                        window = candidate;
+                        break;
+                    }
+                }
+
+                if (window) break;
+            }
+        }
+
+        if (!window) return;
+
+        UIView *oldToast = [window viewWithTag:998897];
+        [oldToast removeFromSuperview];
+
+        UIView *toast = [[UIView alloc]
+            initWithFrame:CGRectMake(20, 55,
+                                     window.bounds.size.width - 40, 66)];
+
+        toast.tag = 998897;
+        toast.backgroundColor = BGCard();
+        toast.layer.cornerRadius = 16;
+        toast.layer.borderWidth = 1;
+        toast.layer.borderColor = BGBorder().CGColor;
+
+        UILabel *title = BGCreateLabel(
+            @"Messenger BG Plus",
+            16,
+            UIFontWeightBold,
+            UIColor.whiteColor
+        );
+
+        title.frame = CGRectMake(16, 9,
+                                 toast.bounds.size.width - 32, 24);
+
+        UILabel *subtitle = BGCreateLabel(
+            @"Premium Black · Dev by Đức Duy",
+            12,
+            UIFontWeightRegular,
+            BGMuted()
+        );
+
+        subtitle.frame = CGRectMake(16, 34,
+                                    toast.bounds.size.width - 32, 18);
+
+        [toast addSubview:title];
+        [toast addSubview:subtitle];
+        [window addSubview:toast];
+
+        toast.alpha = 0;
+
+        [UIView animateWithDuration:0.25 animations:^{
+            toast.alpha = 1;
+        }];
+
+        dispatch_after(
+            dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC),
+            dispatch_get_main_queue(), ^{
+                [UIView animateWithDuration:0.25 animations:^{
+                    toast.alpha = 0;
+                } completion:^(BOOL finished) {
+                    [toast removeFromSuperview];
+                }];
+            }
+        );
+    });
+}
+
+@end

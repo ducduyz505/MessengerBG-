@@ -142,8 +142,6 @@ static void BGScanViews(UIView *root, BOOL isChat, BOOL isInbox) {
 
     BGHelper *helper = [BGHelper sharedInstance];
 
-    NSString *name = BGClassName(root);
-
     // Transparent sticker and input tray
     if (helper.transparentStickerAndInputEnabled &&
         BGIsInputTray(root)) {

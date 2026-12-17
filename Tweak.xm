@@ -1,232 +1,277 @@
+
 #import "BGHelper.h"
+#import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 
-static BOOL bgIsSettingsTable(UITableView *tableView) {
-    UIResponder *r = tableView;
-    while (r) {
-        if ([r isKindOfClass:[UIViewController class]]) {
-            NSString *cls = NSStringFromClass([r class]);
-            if ([cls containsString:@"Settings"] || [cls containsString:@"MeTab"] || [cls containsString:@"Profile"]) {
-                return YES;
-            }
-        }
-        r = [r nextResponder];
+#pragma mark - Configuration
+
+static NSInteger const BGSettingsButtonTag = 998899;
+static NSInteger const BGScanMarkerTag = 998898;
+
+#pragma mark - Class Detection
+
+static NSString *BGClassName(id object) {
+    if (!object) return @"";
+    return NSStringFromClass([object class]).lowercaseString;
+}
+
+static BOOL BGContainsAny(NSString *value, NSArray<NSString *> *keywords) {
+    for (NSString *word in keywords) {
+        if ([value containsString:word]) return YES;
     }
     return NO;
 }
 
-static BOOL bgIsChatCollectionView(UICollectionView *cv) {
-    if (cv.bounds.size.width < 280 || cv.bounds.size.height < 300) return NO;
-    UIResponder *r = cv;
-    while (r) {
-        if ([r isKindOfClass:[UIViewController class]]) {
-            UIViewController *vc = (UIViewController *)r;
-            NSString *cls = NSStringFromClass([vc class]);
-            if ([cls containsString:@"Inbox"] ||
-                [cls containsString:@"ThreadList"] ||
-                [cls containsString:@"People"] ||
-                [cls containsString:@"Montage"] ||
-                [cls containsString:@"Story"] ||
-                [cls containsString:@"Settings"] ||
-                [cls containsString:@"MeTab"]) {
-                return NO;
-            }
-            if ([cls containsString:@"Thread"] ||
-                [cls containsString:@"Message"] ||
-                [cls containsString:@"Chat"] ||
-                (vc.navigationController && vc.navigationController.viewControllers.count > 1)) {
-                return YES;
-            }
-        }
-        r = [r nextResponder];
-    }
-    return NO;
+static BOOL BGIsSettingsController(UIViewController *vc) {
+    NSString *name = BGClassName(vc);
+
+    return BGContainsAny(name, @[
+        @"setting", @"profile", @"metatab", @"account"
+    ]);
 }
 
-static BOOL bgIsInboxScrollView(UIScrollView *sv) {
-    if (sv.bounds.size.width < 280 || sv.bounds.size.height < 350) return NO;
-    UIResponder *r = sv;
-    while (r) {
-        if ([r isKindOfClass:[UIViewController class]]) {
-            UIViewController *vc = (UIViewController *)r;
-            NSString *cls = NSStringFromClass([vc class]);
-            if ([cls containsString:@"Settings"] || [cls containsString:@"MeTab"] || [cls containsString:@"Profile"]) {
-                return NO;
-            }
-            if ([cls containsString:@"Inbox"] ||
-                [cls containsString:@"ThreadList"] ||
-                [cls containsString:@"MainTab"]) {
-                return YES;
-            }
-            if (vc.tabBarController && (!vc.navigationController || vc.navigationController.viewControllers.firstObject == vc)) {
-                return YES;
-            }
-        }
-        r = [r nextResponder];
-    }
-    return NO;
+static BOOL BGIsChatController(UIViewController *vc) {
+    NSString *name = BGClassName(vc);
+
+    return BGContainsAny(name, @[
+        @"thread", @"conversation", @"chat", @"message"
+    ]);
 }
 
-static BOOL bgIsStickerOrMediaTrayView(UIView *view) {
-    if (!view) return NO;
-    NSString *cls = NSStringFromClass([view class]);
-    if ([cls containsString:@"Sticker"] ||
-        [cls containsString:@"Emoji"] ||
-        [cls containsString:@"Giphy"] ||
-        [cls containsString:@"Avatar"] ||
-        [cls containsString:@"Gif"] ||
-        [cls containsString:@"Composer"] ||
-        [cls containsString:@"InputBar"] ||
-        [cls containsString:@"MediaTray"] ||
-        [cls containsString:@"Tray"] ||
-        [cls containsString:@"Picker"] ||
-        [cls containsString:@"Drawer"] ||
-        [cls containsString:@"Sheet"]) {
-        return YES;
-    }
+static BOOL BGIsInboxController(UIViewController *vc) {
+    NSString *name = BGClassName(vc);
 
-    // Kiểm tra các khung/sheet nổi ở nửa dưới màn hình (GIPHY / Avatar / Nhãn dán AI)
-    UIResponder *r = view;
-    while (r) {
-        if ([r isKindOfClass:[UIViewController class]]) {
-            NSString *vcCls = NSStringFromClass([r class]);
-            if ([vcCls containsString:@"Sticker"] ||
-                [vcCls containsString:@"Avatar"] ||
-                [vcCls containsString:@"Giphy"] ||
-                [vcCls containsString:@"Gif"] ||
-                [vcCls containsString:@"Tray"] ||
-                [vcCls containsString:@"Picker"]) {
-                return YES;
-            }
-        }
-        r = [r nextResponder];
-    }
-    return NO;
+    return BGContainsAny(name, @[
+        @"inbox", @"threadlist", @"conversationlist"
+    ]);
 }
 
-%hook UITableView
-- (void)layoutSubviews {
+static BOOL BGIsInputTray(UIView *view) {
+    NSString *name = BGClassName(view);
+
+    return BGContainsAny(name, @[
+        @"sticker", @"composer", @"attachment",
+        @"mediapicker", @"inputbar"
+    ]);
+}
+
+static BOOL BGIsNavigationBar(UIView *view) {
+    NSString *name = BGClassName(view);
+
+    return [name containsString:@"navigationbar"];
+}
+
+static BOOL BGIsTabBar(UIView *view) {
+    NSString *name = BGClassName(view);
+
+    return [name containsString:@"tabbar"];
+}
+
+#pragma mark - Settings Button
+
+static void BGAddSettingsButton(UIViewController *vc) {
+    if (!BGIsSettingsController(vc)) return;
+
+    UITableView *table = nil;
+
+    for (UIView *view in vc.view.subviews) {
+        if ([view isKindOfClass:UITableView.class]) {
+            table = (UITableView *)view;
+            break;
+        }
+    }
+
+    if (!table) return;
+
+    UIView *header = table.tableHeaderView;
+
+    if (!header) {
+        header = [[UIView alloc]
+            initWithFrame:CGRectMake(0, 0, table.bounds.size.width, 76)];
+
+        table.tableHeaderView = header;
+    }
+
+    if ([header viewWithTag:BGSettingsButtonTag]) return;
+
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+
+    button.tag = BGSettingsButtonTag;
+    button.frame = CGRectMake(
+        16, 12,
+        MAX(0, header.bounds.size.width - 32),
+        52
+    );
+
+    button.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    button.backgroundColor =
+        [UIColor colorWithRed:0.075 green:0.075 blue:0.095 alpha:1.0];
+
+    button.layer.cornerRadius = 15;
+    button.layer.borderWidth = 1;
+    button.layer.borderColor =
+        [UIColor colorWithWhite:1 alpha:0.08].CGColor;
+
+    [button setTitle:@"  Messenger BG Plus" forState:UIControlStateNormal];
+    [button setTitleColor:UIColor.whiteColor
+                 forState:UIControlStateNormal];
+
+    button.titleLabel.font =
+        [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
+
+    button.contentHorizontalAlignment =
+        UIControlContentHorizontalAlignmentLeft;
+
+    [button addTarget:[BGHelper sharedInstance]
+               action:@selector(showSettingsMenu)
+     forControlEvents:UIControlEventTouchUpInside];
+
+    [header addSubview:button];
+
+    CGRect frame = header.frame;
+    frame.size.height = MAX(frame.size.height, 76);
+    header.frame = frame;
+
+    table.tableHeaderView = header;
+}
+
+#pragma mark - Recursive View Scanner
+
+static void BGScanViews(UIView *root, BOOL isChat, BOOL isInbox) {
+    if (!root) return;
+
+    BGHelper *helper = [BGHelper sharedInstance];
+
+    NSString *name = BGClassName(root);
+
+    // Transparent sticker and input tray
+    if (helper.transparentStickerAndInputEnabled &&
+        BGIsInputTray(root)) {
+
+        root.backgroundColor = UIColor.clearColor;
+        root.opaque = NO;
+    }
+
+    // Liquid Glass navigation bar
+    if (helper.liquidGlassNavEnabled && BGIsNavigationBar(root)) {
+        [helper applyLiquidGlassToBarView:root isStory:NO];
+    }
+
+    // Liquid Glass bottom tab bar
+    if (helper.liquidGlassNavEnabled && BGIsTabBar(root)) {
+        [helper applyLiquidGlassToBottomTabBar:root];
+    }
+
+    // Scan child views
+    for (UIView *child in root.subviews) {
+        BGScanViews(child, isChat, isInbox);
+    }
+}
+
+#pragma mark - Main UI Handler
+
+static void BGRefreshController(UIViewController *vc) {
+    if (!vc || !vc.isViewLoaded || !vc.view.window) return;
+
+    BGHelper *helper = [BGHelper sharedInstance];
+
+    UIView *root = vc.view;
+
+    BOOL isChat = BGIsChatController(vc);
+    BOOL isInbox = BGIsInboxController(vc);
+
+    // Chat background and bubbles
+    if (isChat) {
+        [helper applyBackgroundToChatView:root];
+
+        if (helper.styledChatBubblesEnabled) {
+            [helper styleChatBubblesInView:root];
+        }
+    }
+
+    // Inbox background
+    if (isInbox && helper.showOnInboxEnabled) {
+        [helper applyBackgroundToInboxView:root];
+    }
+
+    // Scan interface components
+    BGScanViews(root, isChat, isInbox);
+
+    // Settings entry
+    BGAddSettingsButton(vc);
+
+    // Navigation glass
+    if (helper.liquidGlassNavEnabled) {
+        [helper applyLiquidGlassNavIfAvailable:vc];
+    }
+}
+
+#pragma mark - UIViewController Hooks
+
+%hook UIViewController
+
+- (void)viewDidAppear:(BOOL)animated {
     %orig;
 
-    if (bgIsSettingsTable(self) && !self.tableHeaderView && self.bounds.size.width > 40) {
-        UIView *headerContainer = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.bounds.size.width, 64)];
-        headerContainer.backgroundColor = [UIColor clearColor];
-
-        UIButton *bgButton = [UIButton buttonWithType:UIButtonTypeSystem];
-        bgButton.frame = CGRectMake(16, 10, self.bounds.size.width - 32, 44);
-        bgButton.backgroundColor = [UIColor colorWithWhite:0.5 alpha:0.22];
-        bgButton.layer.cornerRadius = 12;
-        bgButton.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
-        bgButton.contentEdgeInsets = UIEdgeInsetsMake(0, 16, 0, 16);
-
-        if (@available(iOS 13.0, *)) {
-            [bgButton setImage:[UIImage systemImageNamed:@"photo.on.rectangle.angled"] forState:UIControlStateNormal];
-        }
-        [bgButton setTitle:@"  Messenger BG Plus v2.0 (Đức Duy)" forState:UIControlStateNormal];
-        bgButton.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
-        bgButton.tintColor = [UIColor systemBlueColor];
-
-        [bgButton addTarget:[BGHelper sharedInstance] action:@selector(showSettingsMenu) forControlEvents:UIControlEventTouchUpInside];
-        [headerContainer addSubview:bgButton];
-        self.tableHeaderView = headerContainer;
-        return;
-    }
-
-    if (bgIsInboxScrollView(self)) {
-        UIView *targetContainer = self.superview ? self.superview : self;
-        if ([[BGHelper sharedInstance] hasCustomBackground] && [[BGHelper sharedInstance] showOnInboxEnabled]) {
-            self.backgroundColor = [UIColor clearColor];
-            self.backgroundView = nil;
-            targetContainer.backgroundColor = [UIColor clearColor];
-        }
-        [[BGHelper sharedInstance] applyBackgroundToInboxView:targetContainer];
-    } else if ([[BGHelper sharedInstance] hasCustomBackground] &&
-               [[BGHelper sharedInstance] transparentStickerAndInputEnabled] &&
-               bgIsStickerOrMediaTrayView(self)) {
-        self.backgroundColor = [UIColor clearColor];
-        self.backgroundView = nil;
-        self.opaque = NO;
-    }
+    BGRefreshController(self);
 }
+
+- (void)viewDidLayoutSubviews {
+    %orig;
+
+    BGRefreshController(self);
+}
+
 %end
+
+#pragma mark - Collection View Hooks
 
 %hook UICollectionView
+
 - (void)layoutSubviews {
     %orig;
 
-    if (bgIsChatCollectionView(self)) {
-        if ([[BGHelper sharedInstance] hasCustomBackground]) {
-            self.backgroundColor = [UIColor clearColor];
-            self.backgroundView = nil;
-            if (self.superview) {
-                self.superview.backgroundColor = [UIColor clearColor];
-            }
+    NSString *name = BGClassName(self);
+
+    if (BGContainsAny(name, @[
+        @"thread", @"message", @"conversation", @"chat"
+    ])) {
+        BGHelper *helper = [BGHelper sharedInstance];
+
+        [helper applyBackgroundToChatView:self];
+
+        if (helper.styledChatBubblesEnabled) {
+            [helper styleChatBubblesInView:self];
         }
-        if (self.superview) {
-            [[BGHelper sharedInstance] applyBackgroundToChatView:self.superview];
-        }
-    } else if (bgIsInboxScrollView(self)) {
-        UIView *targetContainer = self.superview ? self.superview : self;
-        if ([[BGHelper sharedInstance] hasCustomBackground] && [[BGHelper sharedInstance] showOnInboxEnabled]) {
-            self.backgroundColor = [UIColor clearColor];
-            self.backgroundView = nil;
-            targetContainer.backgroundColor = [UIColor clearColor];
-        }
-        [[BGHelper sharedInstance] applyBackgroundToInboxView:targetContainer];
-    } else if ([[BGHelper sharedInstance] hasCustomBackground] &&
-               [[BGHelper sharedInstance] transparentStickerAndInputEnabled] &&
-               bgIsStickerOrMediaTrayView(self)) {
-        self.backgroundColor = [UIColor clearColor];
-        self.backgroundView = nil;
-        self.opaque = NO;
     }
 }
+
 %end
 
-%hook UICollectionViewCell
-- (void)layoutSubviews {
-    %orig;
-    if (![[BGHelper sharedInstance] hasCustomBackground]) return;
-    if ([self.superview isKindOfClass:[UICollectionView class]]) {
-        UICollectionView *cv = (UICollectionView *)self.superview;
-        if (bgIsChatCollectionView(cv)) {
-            self.backgroundColor = [UIColor clearColor];
-            self.contentView.backgroundColor = [UIColor clearColor];
-            [[BGHelper sharedInstance] styleChatBubblesInView:self.contentView];
-        } else if (bgIsInboxScrollView(cv) && [[BGHelper sharedInstance] showOnInboxEnabled]) {
-            self.backgroundColor = [UIColor clearColor];
-            self.contentView.backgroundColor = [UIColor clearColor];
-        } else if ([[BGHelper sharedInstance] transparentStickerAndInputEnabled] && bgIsStickerOrMediaTrayView(cv)) {
-            self.backgroundColor = [UIColor clearColor];
-            self.contentView.backgroundColor = [UIColor clearColor];
-        }
-    }
-}
-%end
+#pragma mark - Input View Hooks
 
 %hook UIView
-- (void)layoutSubviews {
-    %orig;
-    if (!self.window) return;
-    if ([[BGHelper sharedInstance] hasCustomBackground] &&
-        [[BGHelper sharedInstance] transparentStickerAndInputEnabled] &&
-        bgIsStickerOrMediaTrayView(self)) {
-        self.backgroundColor = [UIColor clearColor];
-        self.opaque = NO;
-    }
-}
 
 - (void)didMoveToWindow {
     %orig;
-    if (!self.window) return;
-    if ([[BGHelper sharedInstance] hasCustomBackground] &&
-        [[BGHelper sharedInstance] transparentStickerAndInputEnabled] &&
-        bgIsStickerOrMediaTrayView(self)) {
-        self.backgroundColor = [UIColor clearColor];
+
+    BGHelper *helper = [BGHelper sharedInstance];
+
+    if (self.window &&
+        helper.transparentStickerAndInputEnabled &&
+        BGIsInputTray(self)) {
+
+        self.backgroundColor = UIColor.clearColor;
         self.opaque = NO;
     }
 }
+
 %end
 
+#pragma mark - Startup
+
 %ctor {
+    @autoreleasepool {
+        %init;
+    }
 }

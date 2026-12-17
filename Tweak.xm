@@ -6,8 +6,6 @@
 #pragma mark - Configuration
 
 static NSInteger const BGSettingsButtonTag = 998899;
-static NSInteger const BGScanMarkerTag = 998898;
-
 #pragma mark - Class Detection
 
 static NSString *BGClassName(id object) {
